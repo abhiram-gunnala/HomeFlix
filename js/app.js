@@ -308,6 +308,7 @@ async function start() {
   }
 
   let account = null;
+  let signInError = null;
   try {
     account = await Auth.start();
 
@@ -316,8 +317,9 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker:", error));
 }
   } catch (error) {
+    // Show Microsoft's real error on screen, so it can be read on a phone (no F12 there).
     console.error(error);
-    showToast("Sign-in failed. Please try again.");
+    signInError = error;
   }
 
   signInButton.disabled = false;
@@ -327,9 +329,11 @@ if ("serviceWorker" in navigator) {
     signInButton.onclick = () => Auth.signIn();
     $("search").disabled = true;
     setHero({
-      tag: "Welcome",
+      tag: signInError ? "Sign-in failed" : "Welcome",
       title: CONFIG.appName,
-      text: "Sign in with your Microsoft account to watch the videos in your OneDrive.",
+      text: signInError
+        ? `${signInError.errorCode || signInError.name}: ${signInError.errorMessage || signInError.message}`.slice(0, 400)
+        : "Sign in with your Microsoft account to watch the videos in your OneDrive.",
       buttons: [{ label: "Sign in with Microsoft", style: "btn-play", onClick: () => Auth.signIn() }],
     });
     return;
