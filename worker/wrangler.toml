@@ -1,0 +1,19 @@
+# Settings for the free Cloudflare Worker that reads your OneDrive for the app.
+# Nothing secret goes in this file. Secrets are added with "npx wrangler secret put".
+
+name = "homeflix"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Small free key-value storage. It keeps your Microsoft login token between requests.
+# Wrangler creates it for you on the first deploy.
+[[kv_namespaces]]
+binding = "TOKENS"
+
+[vars]
+# Who may call this helper: your GitHub Pages site and Live Server on your PC.
+ALLOWED_ORIGINS = "https://abhiram-gunnala.github.io,http://localhost:5500"
+# The OneDrive folder whose subfolders become rows.
+MEDIA_FOLDER = "Media"
+# The client ID from Entra (public, not a secret).
+MS_CLIENT_ID = "c4e02d43-6ff0-4eb7-ba54-cb414edbc374"
