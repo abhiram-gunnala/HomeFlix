@@ -297,13 +297,10 @@ function showRetry(tag, title, text) {
 }
 
 async function start() {
-  const signInButton = $("sign-in");
-
   // No client ID yet: show the sample layout.
   if (!Auth.isConfigured()) {
     showRows(SAMPLE_ROWS);
     featureRandom();
-    signInButton.title = "Add your client ID in js/config.js first";
     return;
   }
 
@@ -311,37 +308,39 @@ async function start() {
   let signInError = null;
   try {
     account = await Auth.start();
-
-// Register the service worker (sw.js) so the app can be installed and opens fast.
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker:", error));
-}
   } catch (error) {
-    // Show Microsoft's real error on screen, so it can be read on a phone (no F12 there).
     console.error(error);
     signInError = error;
   }
 
-  signInButton.disabled = false;
+  // Not signed in yet: go to Microsoft automatically (no button).
+  // Microsoft remembers you, so after the very first time this is instant or skipped.
+  // We try once per visit, so a problem can't cause an endless loop.
+  if (!account && !signInError && !sessionStorage.getItem("autoSignInTried")) {
+    sessionStorage.setItem("autoSignInTried", "1");
+    setHero({ tag: "", title: CONFIG.appName, text: "Connecting to your OneDrive…" });
+    Auth.signIn();
+    return;
+  }
 
   if (!account) {
-    signInButton.textContent = "Sign in";
-    signInButton.onclick = () => Auth.signIn();
+    // Show Microsoft's real error on screen, so it can be read on a phone (no F12 there).
     $("search").disabled = true;
     setHero({
-      tag: signInError ? "Sign-in failed" : "Welcome",
+      tag: signInError ? "Sign-in problem" : "",
       title: CONFIG.appName,
       text: signInError
         ? `${signInError.errorCode || signInError.name}: ${signInError.errorMessage || signInError.message}`.slice(0, 400)
-        : "Sign in with your Microsoft account to watch the videos in your OneDrive.",
-      buttons: [{ label: "Sign in with Microsoft", style: "btn-play", onClick: () => Auth.signIn() }],
+        : "Couldn't connect to your OneDrive.",
+      buttons: [{ label: "↻ Try again", style: "btn-play", onClick: () => {
+        sessionStorage.removeItem("autoSignInTried");
+        Auth.signIn();
+      } }],
     });
     return;
   }
 
-  // Signed in: show the first name on the button, which now signs out.
-  signInButton.textContent = `Sign out (${(account.name || "me").split(" ")[0]})`;
-  signInButton.onclick = () => Auth.signOut();
+  sessionStorage.removeItem("autoSignInTried");
 
   setHero({ tag: "Loading", title: "Getting your videos…", text: "Reading your OneDrive." });
   showLoading();

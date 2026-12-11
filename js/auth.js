@@ -33,7 +33,8 @@ const Auth = {
   },
 
   signIn() {
-    return msalApp.loginRedirect({ scopes: CONFIG.scopes, prompt: "select_account" });
+    // No "pick an account" screen: if Microsoft already knows you, it comes straight back.
+    return msalApp.loginRedirect({ scopes: CONFIG.scopes });
   },
 
   signOut() {
