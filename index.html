@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page scale properly on phones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- The real title is set from js/config.js when the page loads -->
+  <title>My Media</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Top bar: app name on the left, sign-in button on the right -->
+  <header class="topbar">
+    <h1 id="app-name" class="logo">My Media</h1>
+    <!-- Disabled for now. Step 3 wires this up to Microsoft sign-in. -->
+    <button id="sign-in" class="btn" disabled>Sign in</button>
+  </header>
+
+  <!-- Each OneDrive subfolder (Movies, Home Videos...) becomes one row in here -->
+  <main id="rows"></main>
+
+  <!-- config.js must load first, because app.js reads from it -->
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
