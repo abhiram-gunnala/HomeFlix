@@ -35,6 +35,7 @@ function gradientFor(title) {
 // Pick an icon from the folder name.
 function iconFor(folderName) {
   const name = folderName.toLowerCase();
+  if (/continue/.test(name)) return "⏯️";
   if (/movie|film|cinema|media/.test(name)) return "🎬";
   if (/home|family|personal/.test(name)) return "🏠";
   if (/course|lesson|learn|class|tutorial/.test(name)) return "🎓";
@@ -134,9 +135,26 @@ function renderRow(row) {
   return section;
 }
 
+// Videos you started but didn't finish, most recent first.
+function continueWatching(rows) {
+  const seen = new Set();
+  return rows
+    .flatMap((row) => row.videos)
+    .filter((video) => {
+      if (!video.id || seen.has(video.id)) return false;
+      seen.add(video.id);
+      const progress = Player.progressOf(video);
+      return progress > 0.02 && progress < 0.95;
+    })
+    .sort((a, b) => (Player.savedPosition(b).at || 0) - (Player.savedPosition(a).at || 0))
+    .slice(0, 20);
+}
+
 function showRows(rows) {
   currentRows = rows;
-  $("rows").replaceChildren(...rows.map(renderRow));
+  const started = continueWatching(rows);
+  const all = started.length ? [{ name: "Continue watching", videos: started }, ...rows] : rows;
+  $("rows").replaceChildren(...all.map(renderRow));
   $("search").disabled = rows.length === 0;
 }
 
@@ -167,19 +185,33 @@ function setHero({ tag = "", title, text = "", buttons = [] }) {
   );
 }
 
+function feature(video, rowName) {
+  const resuming = Player.progressOf(video) > 0.02;
+  setHero({
+    tag: resuming ? "⏯️ Continue watching" : `${iconFor(rowName)} ${rowName}`,
+    title: video.title,
+    text: resuming
+      ? `${Math.round(Player.progressOf(video) * 100)}% watched. Pick up where you left off.`
+      : "Your own videos, from OneDrive, on every screen at home.",
+    buttons: [
+      { label: resuming ? "▶ Resume" : "▶ Play", style: "btn-play", onClick: () => Player.open(video) },
+      { label: "⇅ Shuffle", style: "btn-ghost", onClick: featureRandom },
+    ],
+  });
+}
+
+// The banner shows what you were last watching, otherwise a random video.
+function featureLatest() {
+  const latest = continueWatching(currentRows)[0];
+  if (latest) feature(latest, "");
+  else featureRandom();
+}
+
 function featureRandom() {
   if (currentRows.length === 0) return;
   const row = currentRows[Math.floor(Math.random() * currentRows.length)];
   const video = row.videos[Math.floor(Math.random() * row.videos.length)];
-  setHero({
-    tag: `${iconFor(row.name)} ${row.name}`,
-    title: video.title,
-    text: "Your own videos, from OneDrive, on every screen at home.",
-    buttons: [
-      { label: "▶ Play", style: "btn-play", onClick: () => Player.open(video) },
-      { label: "⇅ Shuffle", style: "btn-ghost", onClick: featureRandom },
-    ],
-  });
+  feature(video, row.name);
 }
 
 // ---------- Search ----------
@@ -213,7 +245,7 @@ const Player = {
   current: null,
   saveTimer: null,
 
-  // Where you stopped, saved in this browser: { seconds, duration }.
+  // Where you stopped, saved on this device: { seconds, duration, at }.
   savedPosition(video) {
     return JSON.parse(localStorage.getItem(`pos:${video.id}`) || "null");
   },
@@ -234,11 +266,20 @@ const Player = {
     $("player").hidden = false;
     document.body.classList.add("no-scroll");
 
+    // Continue where you left off (unless you were at the very end).
+    const saved = this.savedPosition(video);
+    element.onloadedmetadata = () => {
+      if (saved && saved.seconds < element.duration - 10) element.currentTime = saved.seconds;
+    };
+    element.src = Api.streamUrl(video);
+
+    // Phones: go straight to full screen. This must happen right after the tap.
+    if (window.matchMedia("(max-width: 600px), (max-height: 500px)").matches) {
+      if (element.webkitEnterFullscreen) element.webkitEnterFullscreen(); // iPhone
+      else element.requestFullscreen?.().catch(() => {});                // Android
+    }
+
     try {
-      element.src = Api.streamUrl(video);
-      // Continue where you left off (unless you were at the very end).
-      const saved = this.savedPosition(video);
-      if (saved && saved.seconds < saved.duration - 10) element.currentTime = saved.seconds;
       await element.play();
     } catch (error) {
       // NotAllowedError = the browser wants a tap before playing. The controls are there for that.
@@ -258,7 +299,7 @@ const Player = {
     if (!this.current || !element.duration) return;
     localStorage.setItem(
       `pos:${this.current.id}`,
-      JSON.stringify({ seconds: element.currentTime, duration: element.duration })
+      JSON.stringify({ seconds: element.currentTime, duration: element.duration, at: Date.now() })
     );
   },
 
@@ -272,9 +313,21 @@ const Player = {
     $("player").hidden = true;
     document.body.classList.remove("no-scroll");
     this.current = null;
-    if (currentRows.length) showRows(currentRows); // refresh the progress bars
+    // Refresh progress bars, Continue watching and the banner (unless showing sample data).
+    if (currentRows.length) {
+      showRows(currentRows);
+      featureLatest();
+    }
   },
 };
+
+// Leaving full screen on a phone takes you back to the list.
+$("player-video").addEventListener("webkitendfullscreen", () => Player.close()); // iPhone
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && Player.current && window.matchMedia("(max-width: 600px)").matches) Player.close();
+});
+// Finished a video: save it as watched and go back to the list.
+$("player-video").addEventListener("ended", () => Player.close());
 
 $("player-close").addEventListener("click", () => Player.close());
 $("player-video").addEventListener("error", () => {
@@ -330,34 +383,13 @@ function askForPin(message = "") {
 
 // ---------- Start-up ----------
 
-async function start() {
-  // No helper address yet: show the sample layout.
-  if (!Api.isConfigured()) {
-    showRows(SAMPLE_ROWS);
-    featureRandom();
-    return;
-  }
+// The list from last time is saved on this device, so the app opens instantly.
+// Then the newest list is fetched in the background.
+function cachedLibrary() {
+  return JSON.parse(localStorage.getItem("library") || "null");
+}
 
-  if (!Api.pass) await askForPin();
-
-  setHero({ tag: "Loading", title: "Getting your videos…", text: "Reading your OneDrive." });
-  showLoading();
-
-  let data;
-  try {
-    data = await Api.library();
-  } catch (error) {
-    console.error(error);
-    if (error.status === 401) {
-      // Pass expired or the PIN was changed: ask again.
-      Api.forget();
-      await askForPin("Please enter the PIN again.");
-      return start();
-    }
-    showRetry("Something went wrong", "Couldn't load your videos", error.message);
-    return;
-  }
-
+function showLibrary(data, { refreshHero = true } = {}) {
   if (data.rows === null) {
     showRetry(
       "Folder not found",
@@ -368,9 +400,69 @@ async function start() {
     showRetry("Almost there", "No videos yet", `Put some videos in "${data.folder}" (or in subfolders) and they'll show up here.`);
   } else {
     showRows(data.rows);
-    featureRandom();
+    if (refreshHero) featureLatest();
   }
 }
+
+// Fetch the newest list. Returns true if something changed.
+async function refreshLibrary() {
+  const data = await Api.library();
+  const changed = JSON.stringify(data) !== localStorage.getItem("library");
+  localStorage.setItem("library", JSON.stringify(data));
+  return { data, changed };
+}
+
+async function start() {
+  // No helper address yet: show the sample layout.
+  if (!Api.isConfigured()) {
+    showRows(SAMPLE_ROWS);
+    featureRandom();
+    return;
+  }
+
+  if (!Api.pass) await askForPin();
+
+  const cached = cachedLibrary();
+  if (cached) {
+    showLibrary(cached);
+  } else {
+    setHero({ tag: "Loading", title: "Getting your videos…", text: "Reading your OneDrive." });
+    showLoading();
+  }
+
+  try {
+    const { data, changed } = await refreshLibrary();
+    // Only redraw if something changed (and you're not in the middle of a search).
+    if (!cached || (changed && !$("search").value)) showLibrary(data, { refreshHero: !cached });
+  } catch (error) {
+    console.error(error);
+    if (error.status === 401) {
+      // Pass expired or the PIN was changed: ask again.
+      Api.forget();
+      localStorage.removeItem("library");
+      await askForPin("Please enter the PIN again.");
+      return start();
+    }
+    if (!cached) showRetry("Something went wrong", "Couldn't load your videos", error.message);
+    else showToast("Offline? Showing your videos from last time.");
+  }
+}
+
+// The ↻ button: look for newly added videos.
+$("refresh").addEventListener("click", async () => {
+  if (!Api.isConfigured() || !Api.pass) return;
+  const button = $("refresh");
+  button.classList.add("spinning");
+  try {
+    const { data, changed } = await refreshLibrary();
+    if (changed) showLibrary(data, { refreshHero: false });
+    showToast(changed ? "Updated with your latest videos." : "Everything is up to date.");
+  } catch (error) {
+    showToast("Couldn't refresh. Check your connection.");
+  } finally {
+    button.classList.remove("spinning");
+  }
+});
 
 start();
 
