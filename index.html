@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page scale properly on phones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Colours the phone's status bar to match the app -->
+  <meta name="theme-color" content="#0f0f14">
+  <!-- The real title is set from js/config.js when the page loads -->
+  <title>My Media</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Top bar: app name, search box, sign-in button -->
+  <header class="topbar" id="topbar">
+    <h1 id="app-name" class="logo">My Media</h1>
+    <input id="search" class="search" type="search" placeholder="Search videos" aria-label="Search videos">
+    <!-- Disabled for now. A later step wires this up to Microsoft sign-in. -->
+    <button id="sign-in" class="btn btn-small" disabled>Sign in</button>
+  </header>
+
+  <!-- Big banner at the top that features one video -->
+  <section class="hero" id="hero">
+    <div class="hero-content">
+      <p class="hero-tag" id="hero-tag"></p>
+      <h2 class="hero-title" id="hero-title"></h2>
+      <p class="hero-text">Your own videos, from OneDrive, on every screen at home.</p>
+      <div class="hero-buttons">
+        <button class="btn btn-play" id="hero-play">&#9654; Play</button>
+        <button class="btn btn-ghost" id="hero-shuffle">&#8645; Shuffle</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Each OneDrive subfolder (Movies, Home Videos...) becomes one row in here -->
+  <main id="rows"></main>
+
+  <!-- Shown when a search finds nothing -->
+  <p id="empty" class="empty" hidden>No videos match your search.</p>
+
+  <!-- Small message that pops up at the bottom (instead of an ugly alert box) -->
+  <div id="toast" class="toast" role="status"></div>
+
+  <!-- config.js must load first, because app.js reads from it -->
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
