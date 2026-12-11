@@ -7,6 +7,6 @@ const CONFIG = {
   appName: "My Media",
 
   // Address of your Cloudflare Worker (the helper that reads OneDrive).
-  // "npx wrangler deploy" prints it, e.g. https://my-media-helper.yourname.workers.dev
-  workerUrl: "PASTE_YOUR_WORKER_URL_HERE",
+  // "npx wrangler deploy" prints it, e.g. https://homeflix.yourname.workers.dev
+  workerUrl: "https://homeflix.gunnalaabhiram1997.workers.dev",
 };

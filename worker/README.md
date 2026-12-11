@@ -26,7 +26,7 @@ npx wrangler deploy
 ```
 
 At the end it prints your helper's address, for example
-`https://my-media-helper.yourname.workers.dev`. Keep it. The steps below call it **HELPER**.
+`https://homeflix.yourname.workers.dev`. Keep it. The steps below call it **HELPER**.
 (The first deploy also creates the small storage it needs.)
 
 ## 3. Microsoft (Entra) settings
@@ -34,7 +34,7 @@ At the end it prints your helper's address, for example
 In <https://entra.microsoft.com> → **App registrations** → your app:
 
 1. **Authentication** → **Add a platform** → **Web**. Redirect URI: `HELPER/callback`
-   (for example `https://my-media-helper.yourname.workers.dev/callback`). Click **Configure**.
+   (for example `https://homeflix.yourname.workers.dev/callback`). Click **Configure**.
 2. **Certificates & secrets** → **New client secret** → expiry 24 months → **Add**.
    Copy the **Value** right away, because it's only shown once.
    Set a reminder to renew it before it expires.

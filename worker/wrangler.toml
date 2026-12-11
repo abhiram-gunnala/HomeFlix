@@ -1,7 +1,7 @@
 # Settings for the free Cloudflare Worker that reads your OneDrive for the app.
 # Nothing secret goes in this file. Secrets are added with "npx wrangler secret put".
 
-name = "my-media-helper"
+name = "homeflix"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
