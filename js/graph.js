@@ -39,6 +39,21 @@ function cleanTitle(fileName) {
   return fileName.replace(/\.[^.]+$/, "");
 }
 
+// The bits of a OneDrive file the app needs.
+function toVideo(file, driveId) {
+  return {
+    id: file.id,
+    driveId,
+    title: cleanTitle(file.name),
+    thumbnail: file.thumbnails?.[0]?.large?.url ?? null,
+  };
+}
+
+// A–Z, but "Part 2" before "Part 10".
+function sortVideos(videos) {
+  videos.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+}
+
 // Find the Media folder in your OneDrive.
 // If it's a shortcut to someone else's folder (your wife's case), Graph returns a
 // "remoteItem" that points to the owner's drive, so we read from there instead.
@@ -54,7 +69,8 @@ async function findMediaFolder() {
   return { driveId: match.parentReference.driveId, itemId: match.id };
 }
 
-// Build the rows: one per subfolder of Media, each with its videos.
+// Build the rows: one per subfolder of Media, each with its videos,
+// plus a row for videos sitting directly in Media.
 // Subfolders are loaded at the same time (Promise.all) so it's faster.
 async function loadLibrary() {
   const media = await findMediaFolder();
@@ -63,25 +79,27 @@ async function loadLibrary() {
   const children = await listChildren(media.driveId, media.itemId);
   const folders = children.filter((item) => item.folder || item.remoteItem?.folder);
 
+  // Videos placed directly in Media (not in a subfolder) get their own row first.
+  const looseVideos = children.filter(isVideo).map((file) => toVideo(file, media.driveId));
+  sortVideos(looseVideos);
+
   const rows = await Promise.all(
     folders.map(async (folder) => {
       const driveId = folder.remoteItem?.parentReference.driveId ?? folder.parentReference.driveId;
       const itemId = folder.remoteItem?.id ?? folder.id;
       const files = await listChildren(driveId, itemId);
-      const videos = files.filter(isVideo).map((file) => ({
-        id: file.id,
-        driveId,
-        title: cleanTitle(file.name),
-        thumbnail: file.thumbnails?.[0]?.large?.url ?? null,
-      }));
-      videos.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+      const videos = files.filter(isVideo).map((file) => toVideo(file, driveId));
+      sortVideos(videos);
       return { name: folder.name, videos };
     })
   );
 
-  return rows
+  const folderRows = rows
     .filter((row) => row.videos.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
+  return looseVideos.length
+    ? [{ name: CONFIG.mediaFolder, videos: looseVideos }, ...folderRows]
+    : folderRows;
 }
 
 // Ask for a fresh, temporary download link right before playing.

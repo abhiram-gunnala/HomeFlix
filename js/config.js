@@ -2,7 +2,8 @@
 // Nothing in this file is secret: a browser app's client ID is meant to be public.
 
 const CONFIG = {
-  // Placeholder until you pick a name. Change it here and it updates everywhere.
+  // Placeholder until you pick a name. Also change it in manifest.webmanifest and
+  // in index.html (apple-mobile-web-app-title): those are the name under the home-screen icon.
   appName: "My Media",
 
   // The OneDrive folder whose subfolders become rows.

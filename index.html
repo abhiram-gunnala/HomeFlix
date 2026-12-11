@@ -3,9 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <!-- Makes the page scale properly on phones -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- viewport-fit=cover lets the app use the whole screen on iPhones with a notch -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <!-- Colours the phone's status bar to match the app -->
   <meta name="theme-color" content="#0f0f14">
+
+  <!-- Install as an app: name, icons, and "open full screen without the browser bar" -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="My Media">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <!-- Security: only load scripts from this site, and only talk to Microsoft.
        Blocks injected scripts from anywhere else. -->
   <meta http-equiv="Content-Security-Policy" content="
@@ -16,6 +26,8 @@
     img-src 'self' data: https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
     media-src 'self' blob: https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
     frame-src https://login.microsoftonline.com https://login.live.com;
+    worker-src 'self';
+    manifest-src 'self';
     base-uri 'self';
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
