@@ -35,7 +35,7 @@ function gradientFor(title) {
 // Pick an icon from the folder name.
 function iconFor(folderName) {
   const name = folderName.toLowerCase();
-  if (/movie|film|cinema/.test(name)) return "🎬";
+  if (/movie|film|cinema|media/.test(name)) return "🎬";
   if (/home|family|personal/.test(name)) return "🏠";
   if (/course|lesson|learn|class|tutorial/.test(name)) return "🎓";
   if (/show|series|tv|season/.test(name)) return "📺";
@@ -310,6 +310,11 @@ async function start() {
   let account = null;
   try {
     account = await Auth.start();
+
+// Register the service worker (sw.js) so the app can be installed and opens fast.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker:", error));
+}
   } catch (error) {
     console.error(error);
     showToast("Sign-in failed. Please try again.");
@@ -363,3 +368,8 @@ async function start() {
 }
 
 start();
+
+// Register the service worker (sw.js) so the app can be installed and opens fast.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker:", error));
+}
