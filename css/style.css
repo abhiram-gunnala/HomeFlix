@@ -215,6 +215,63 @@ button { font: inherit; }
 .card:focus-visible { outline: none; }
 .card:focus-visible .card-art { outline: 3px solid #fff; }
 
+/* ---------- Real thumbnails, progress bar, loading placeholders ---------- */
+.card-art.has-thumb { background-size: cover; background-position: center; }
+
+/* Red bar at the bottom of a card: how much you've watched */
+.card-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--accent);
+}
+
+/* Grey shimmering boxes while OneDrive loads */
+.skeleton,
+.skeleton-text {
+  background: linear-gradient(90deg, #1c1c24 0%, #2a2a35 50%, #1c1c24 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite linear;
+}
+.card.skeleton { aspect-ratio: 16 / 9; border-radius: var(--radius); cursor: default; }
+.row h2.skeleton-text { width: 160px; height: 1.3rem; border-radius: 6px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* ---------- Video player ---------- */
+.player {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+.player video { flex: 1; width: 100%; min-height: 0; background: #000; }
+
+.player-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: linear-gradient(#000, #0000);
+}
+.player-close {
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff25;
+  color: #fff;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.player-close:hover { background: #ffffff45; }
+.player-title { font-weight: 600; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Stop the page behind the player from scrolling */
+body.no-scroll { overflow: hidden; }
+
 /* ---------- Empty search + toast ---------- */
 /* While searching the banner is hidden, so push the rows below the top bar */
 body.searching #rows { padding-top: var(--topbar-h); }
@@ -247,7 +304,7 @@ body.searching #rows { padding-top: var(--topbar-h); }
   .btn-small { margin-left: auto; }
   .search { order: 3; width: 100%; margin-left: 0; }
   .hero { min-height: 52vh; padding-top: 120px; }
-  .hero-text { display: none; }
+  .hero-text { font-size: 0.95rem; }
   .card { flex-basis: 62vw; }
   /* Touch screens have no hover, so show a small play button in the corner */
   .card-play { opacity: 0.9; transform: scale(0.6); right: 4px; bottom: 4px; }
