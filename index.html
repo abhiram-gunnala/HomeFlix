@@ -6,6 +6,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- Colours the phone's status bar to match the app -->
   <meta name="theme-color" content="#0f0f14">
+  <!-- Security: only load scripts from this site, and only talk to Microsoft.
+       Blocks injected scripts from anywhere else. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self';
+    style-src 'self' 'unsafe-inline';
+    connect-src 'self' https://login.microsoftonline.com https://login.live.com https://graph.microsoft.com https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
+    img-src 'self' data: https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
+    media-src 'self' blob: https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
+    frame-src https://login.microsoftonline.com https://login.live.com;
+    base-uri 'self';
+    form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
   <link rel="stylesheet" href="css/style.css">
@@ -16,20 +28,16 @@
   <header class="topbar" id="topbar">
     <h1 id="app-name" class="logo">My Media</h1>
     <input id="search" class="search" type="search" placeholder="Search videos" aria-label="Search videos">
-    <!-- Disabled for now. A later step wires this up to Microsoft sign-in. -->
     <button id="sign-in" class="btn btn-small" disabled>Sign in</button>
   </header>
 
-  <!-- Big banner at the top that features one video -->
+  <!-- Big banner at the top: a featured video, or a message (sign in, errors) -->
   <section class="hero" id="hero">
     <div class="hero-content">
       <p class="hero-tag" id="hero-tag"></p>
       <h2 class="hero-title" id="hero-title"></h2>
-      <p class="hero-text">Your own videos, from OneDrive, on every screen at home.</p>
-      <div class="hero-buttons">
-        <button class="btn btn-play" id="hero-play">&#9654; Play</button>
-        <button class="btn btn-ghost" id="hero-shuffle">&#8645; Shuffle</button>
-      </div>
+      <p class="hero-text" id="hero-text"></p>
+      <div class="hero-buttons" id="hero-buttons"></div>
     </div>
   </section>
 
@@ -39,11 +47,23 @@
   <!-- Shown when a search finds nothing -->
   <p id="empty" class="empty" hidden>No videos match your search.</p>
 
-  <!-- Small message that pops up at the bottom (instead of an ugly alert box) -->
+  <!-- Full-screen video player, hidden until you pick a video -->
+  <div id="player" class="player" hidden>
+    <div class="player-bar">
+      <button id="player-close" class="player-close" aria-label="Close player">←</button>
+      <span id="player-title" class="player-title"></span>
+    </div>
+    <video id="player-video" controls playsinline preload="metadata"></video>
+  </div>
+
+  <!-- Small message that pops up at the bottom -->
   <div id="toast" class="toast" role="status"></div>
 
-  <!-- config.js must load first, because app.js reads from it -->
+  <!-- Order matters: settings, Microsoft library, sign-in, OneDrive, then the screen -->
   <script src="js/config.js"></script>
+  <script src="js/vendor/msal-browser.min.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/graph.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
