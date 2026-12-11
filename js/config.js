@@ -11,7 +11,7 @@ const CONFIG = {
   mediaFolder: "Media",
 
   // From Entra: App registrations → your app → Overview → "Application (client) ID".
-  clientId: "PASTE_YOUR_CLIENT_ID_HERE",
+  clientId: "c4e02d43-6ff0-4eb7-ba54-cb414edbc374",
 
   // "consumers" = personal Microsoft accounts (outlook.com, hotmail.com, live.com...).
   authority: "https://login.microsoftonline.com/consumers",
