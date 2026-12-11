@@ -22,10 +22,9 @@
     default-src 'self';
     script-src 'self';
     style-src 'self' 'unsafe-inline';
-    connect-src 'self' https://login.microsoftonline.com https://login.live.com https://graph.microsoft.com https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
+    connect-src 'self' https://*.workers.dev;
     img-src 'self' data: https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
-    media-src 'self' blob: https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
-    frame-src https://login.microsoftonline.com https://login.live.com;
+    media-src 'self' blob: https://*.workers.dev https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
     worker-src 'self';
     manifest-src 'self';
     base-uri 'self';
@@ -36,7 +35,7 @@
 </head>
 <body>
 
-  <!-- Top bar: app name and search box. Sign-in happens automatically in the background. -->
+  <!-- Top bar: app name and search box -->
   <header class="topbar" id="topbar">
     <h1 id="app-name" class="logo">My Media</h1>
     <input id="search" class="search" type="search" placeholder="Search videos" aria-label="Search videos">
@@ -67,14 +66,24 @@
     <video id="player-video" controls playsinline preload="metadata"></video>
   </div>
 
+  <!-- PIN screen: shown once per device. The PIN is checked by your helper, not in this code. -->
+  <div id="pin" class="pin" hidden>
+    <form id="pin-form" class="pin-box" autocomplete="off">
+      <div class="pin-logo" aria-hidden="true">▶</div>
+      <h2>Enter PIN</h2>
+      <input id="pin-input" class="pin-input" type="password" inputmode="numeric"
+             autocomplete="one-time-code" maxlength="12" aria-label="PIN" required>
+      <p id="pin-error" class="pin-error" role="alert"></p>
+      <button class="btn btn-play" type="submit">Unlock</button>
+    </form>
+  </div>
+
   <!-- Small message that pops up at the bottom -->
   <div id="toast" class="toast" role="status"></div>
 
-  <!-- Order matters: settings, Microsoft library, sign-in, OneDrive, then the screen -->
+  <!-- Order matters: settings, then the helper connection, then the screen -->
   <script src="js/config.js"></script>
-  <script src="js/vendor/msal-browser.min.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/graph.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

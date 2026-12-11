@@ -3,7 +3,7 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v3";
+const VERSION = "v4";
 const CACHE = `app-${VERSION}`;
 
 const APP_FILES = [
@@ -12,9 +12,7 @@ const APP_FILES = [
   "manifest.webmanifest",
   "css/style.css",
   "js/config.js",
-  "js/vendor/msal-browser.min.js",
-  "js/auth.js",
-  "js/graph.js",
+  "js/api.js",
   "js/app.js",
   "icons/icon-192.png",
   "icons/icon-512.png",

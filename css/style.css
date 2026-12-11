@@ -286,6 +286,46 @@ button { font: inherit; }
 /* Stop the page behind the player from scrolling */
 body.no-scroll { overflow: hidden; }
 
+/* ---------- PIN screen ---------- */
+.pin {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 30%, #2a0a0d, var(--bg) 70%);
+}
+.pin-box { width: min(320px, 100%); text-align: center; }
+.pin-logo {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  padding-left: 6px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 2rem;
+}
+.pin-box h2 { margin: 0 0 18px; font-size: 1.4rem; }
+.pin-input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #ffffff30;
+  border-radius: 12px;
+  background: #00000060;
+  color: var(--text);
+  font-size: 1.8rem;          /* big digits; also stops iPhone zooming in */
+  letter-spacing: 0.5em;
+  text-align: center;
+  outline: none;
+}
+.pin-input:focus { border-color: #fff; }
+.pin-error { min-height: 1.4em; margin: 10px 0; color: #ff6b6b; }
+.pin-box .btn { width: 100%; justify-content: center; padding: 14px; font-size: 1.1rem; }
+
 /* ---------- Empty search + toast ---------- */
 /* While searching the banner is hidden, so push the rows below the top bar */
 body.searching #rows { padding-top: var(--topbar-h); }

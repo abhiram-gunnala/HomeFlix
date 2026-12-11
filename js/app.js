@@ -1,6 +1,6 @@
-// The screen: banner, rows of cards, search and the video player.
-// Data comes from OneDrive (graph.js) once you're signed in (auth.js).
-// Until the client ID is set in config.js, it shows sample data so you can see the layout.
+// The screen: PIN, banner, rows of cards, search and the video player.
+// Data comes from OneDrive through your Cloudflare Worker (api.js).
+// Until the worker address is set in config.js, it shows sample data so you can see the layout.
 
 const SAMPLE_ROWS = [
   { name: "Movies",      videos: ["The Long Road", "Monsoon Nights", "City of Lights", "Old Friends", "The Last Train"] },
@@ -225,7 +225,7 @@ const Player = {
 
   async open(video) {
     if (video.sample) {
-      showToast("This is sample data. Sign in to play your own videos.");
+      showToast("This is sample data. Your own videos appear once the helper is set up.");
       return;
     }
     const element = $("player-video");
@@ -235,7 +235,7 @@ const Player = {
     document.body.classList.add("no-scroll");
 
     try {
-      element.src = await getStreamUrl(video);
+      element.src = Api.streamUrl(video);
       // Continue where you left off (unless you were at the very end).
       const saved = this.savedPosition(video);
       if (saved && saved.seconds < saved.duration - 10) element.currentTime = saved.seconds;
@@ -296,77 +296,79 @@ function showRetry(tag, title, text) {
   });
 }
 
+// ---------- PIN screen ----------
+
+// Show the PIN screen and wait until a correct PIN is entered.
+function askForPin(message = "") {
+  return new Promise((resolve) => {
+    const form = $("pin-form");
+    const input = $("pin-input");
+    $("pin").hidden = false;
+    $("pin-error").textContent = message;
+    input.value = "";
+    setTimeout(() => input.focus(), 50);
+
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const button = form.querySelector("button");
+      button.disabled = true;
+      $("pin-error").textContent = "";
+      try {
+        await Api.unlock(input.value.trim());
+        $("pin").hidden = true;
+        resolve();
+      } catch (error) {
+        $("pin-error").textContent = error.message;
+        input.value = "";
+        input.focus();
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
+}
+
+// ---------- Start-up ----------
+
 async function start() {
-  // No client ID yet: show the sample layout.
-  if (!Auth.isConfigured()) {
+  // No helper address yet: show the sample layout.
+  if (!Api.isConfigured()) {
     showRows(SAMPLE_ROWS);
     featureRandom();
     return;
   }
 
-  let account = null;
-  let signInError = null;
-  try {
-    account = await Auth.start();
-  } catch (error) {
-    console.error(error);
-    signInError = error;
-  }
-
-  // Not signed in yet: go to Microsoft automatically (no button).
-  // Microsoft remembers you, so after the very first time this is instant or skipped.
-  // We try once per visit, so a problem can't cause an endless loop.
-  if (!account && !signInError && !sessionStorage.getItem("autoSignInTried")) {
-    sessionStorage.setItem("autoSignInTried", "1");
-    setHero({ tag: "", title: CONFIG.appName, text: "Connecting to your OneDrive…" });
-    Auth.signIn();
-    return;
-  }
-
-  if (!account) {
-    // Show Microsoft's real error on screen, so it can be read on a phone (no F12 there).
-    $("search").disabled = true;
-    setHero({
-      tag: signInError ? "Sign-in problem" : "",
-      title: CONFIG.appName,
-      text: signInError
-        ? `${signInError.errorCode || signInError.name}: ${signInError.errorMessage || signInError.message}`.slice(0, 400)
-        : "Couldn't connect to your OneDrive.",
-      buttons: [{ label: "↻ Try again", style: "btn-play", onClick: () => {
-        sessionStorage.removeItem("autoSignInTried");
-        Auth.signIn();
-      } }],
-    });
-    return;
-  }
-
-  sessionStorage.removeItem("autoSignInTried");
+  if (!Api.pass) await askForPin();
 
   setHero({ tag: "Loading", title: "Getting your videos…", text: "Reading your OneDrive." });
   showLoading();
 
+  let data;
   try {
-    const rows = await loadLibrary();
-    if (rows === null) {
-      showRetry(
-        "Folder not found",
-        `No "${CONFIG.mediaFolder}" folder`,
-        `Create a folder called "${CONFIG.mediaFolder}" at the top of your OneDrive, with subfolders like Movies. ` +
-          `If it was shared with you, open it in OneDrive and choose "Add shortcut to My files".`
-      );
-    } else if (rows.length === 0) {
-      showRetry(
-        "Almost there",
-        "No videos yet",
-        `Add subfolders with videos inside "${CONFIG.mediaFolder}" and they'll show up here as rows.`
-      );
-    } else {
-      showRows(rows);
-      featureRandom();
-    }
+    data = await Api.library();
   } catch (error) {
     console.error(error);
-    showRetry("Something went wrong", "Couldn't load your videos", "Check your internet connection and try again.");
+    if (error.status === 401) {
+      // Pass expired or the PIN was changed: ask again.
+      Api.forget();
+      await askForPin("Please enter the PIN again.");
+      return start();
+    }
+    showRetry("Something went wrong", "Couldn't load your videos", error.message);
+    return;
+  }
+
+  if (data.rows === null) {
+    showRetry(
+      "Folder not found",
+      `No "${data.folder}" folder`,
+      `Create a folder called "${data.folder}" at the top of your OneDrive, with your videos or subfolders like Movies inside.`
+    );
+  } else if (data.rows.length === 0) {
+    showRetry("Almost there", "No videos yet", `Put some videos in "${data.folder}" (or in subfolders) and they'll show up here.`);
+  } else {
+    showRows(data.rows);
+    featureRandom();
   }
 }
 
