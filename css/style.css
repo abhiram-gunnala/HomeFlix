@@ -1,11 +1,13 @@
-/* Colours in one place, so changing the look is easy */
+/* Colours and sizes in one place, so changing the look is easy */
 :root {
-  --bg: #141414;
-  --card: #2a2a2a;
-  --card-hover: #3a3a3a;
-  --text: #f5f5f5;
-  --muted: #b3b3b3;
+  --bg: #0f0f14;
+  --surface: #1c1c24;
+  --text: #f5f5f7;
+  --muted: #a1a1aa;
   --accent: #e50914;
+  --radius: 10px;
+  --pad: 4vw;
+  --topbar-h: 80px; /* space the fixed top bar covers */
 }
 
 * { box-sizing: border-box; }
@@ -15,79 +17,238 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Top bar stays visible while you scroll */
+button { font: inherit; }
+
+/* Anything marked hidden stays hidden, even if it has its own display rule */
+[hidden] { display: none !important; }
+
+/* ---------- Top bar ---------- */
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 20;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 12px 4vw;
-  background: linear-gradient(#000c, #0000);
+  gap: 16px;
+  padding: 14px var(--pad);
+  background: linear-gradient(#000b, #0000);
+  transition: background 0.3s;
 }
+.topbar.solid { background: #0f0f14f2; box-shadow: 0 2px 12px #0008; }
 
 .logo {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 1.5rem;
+  font-weight: 800;
   color: var(--accent);
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
 }
+.btn-small { white-space: nowrap; }
 
+.search {
+  margin-left: auto;
+  width: min(280px, 40vw);
+  padding: 8px 14px;
+  border: 1px solid #ffffff30;
+  border-radius: 999px;
+  background: #00000060;
+  color: var(--text);
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+.search:focus { border-color: #fff; background: #000000a0; }
+
+/* ---------- Buttons ---------- */
 .btn {
-  background: var(--accent);
-  color: white;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border: none;
-  border-radius: 4px;
-  padding: 8px 16px;
+  border-radius: 6px;
+  padding: 10px 22px;
   font-size: 1rem;
+  font-weight: 600;
   cursor: pointer;
+  transition: transform 0.15s, opacity 0.15s;
 }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:hover { transform: scale(1.04); }
+.btn:disabled { opacity: 0.5; cursor: default; transform: none; }
+.btn-small { padding: 7px 16px; font-size: 0.9rem; background: var(--accent); color: #fff; }
+.btn-play { background: #fff; color: #000; }
+.btn-ghost { background: #ffffff30; color: #fff; backdrop-filter: blur(6px); }
 
-/* One row = heading + horizontal strip */
-.row { padding: 8px 4vw; }
+/* ---------- Featured banner ---------- */
+.hero {
+  position: relative;
+  min-height: 62vh;
+  display: flex;
+  align-items: flex-end;
+  padding: 90px var(--pad) 48px;
+  background: var(--hero-bg, var(--surface));
+  transition: background 0.6s;
+}
+/* Fades the banner into the page background at the bottom and left */
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, var(--bg) 0%, #0000 55%),
+    linear-gradient(to right, #000a 0%, #0000 70%);
+}
+.hero-content { position: relative; z-index: 1; max-width: 560px; }
+.hero-tag { margin: 0 0 6px; color: #ffffffcc; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; font-size: 0.85rem; }
+.hero-title { margin: 0 0 12px; font-size: clamp(2rem, 6vw, 3.8rem); line-height: 1.05; }
+.hero-text { margin: 0 0 22px; color: #ffffffd0; font-size: 1.05rem; }
+.hero-buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- Rows ---------- */
+.row { padding: 6px 0 18px; }
 
 .row h2 {
-  margin: 16px 0 8px;
-  font-size: 1.2rem;
-  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 var(--pad) 10px;
+  font-size: 1.25rem;
 }
+.row h2 small { color: var(--muted); font-size: 0.8rem; font-weight: 500; }
+
+.strip-wrap { position: relative; }
 
 /* The strip scrolls sideways on its own, like Netflix */
 .strip {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  padding-bottom: 8px;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 var(--pad);
+  padding: 8px var(--pad) 12px;
+  scrollbar-width: none;           /* hide scrollbar: Firefox */
 }
+.strip::-webkit-scrollbar { display: none; } /* hide scrollbar: Chrome, Edge, Safari */
 
-/* 16:9 tiles. On phones they're wider so you can tap them easily. */
-.card {
-  flex: 0 0 220px;
-  aspect-ratio: 16 / 9;
-  scroll-snap-align: start;
-  display: flex;
-  align-items: flex-end;
-  padding: 10px;
-  background: var(--card);
-  color: var(--text);
+/* Left/right arrows: only on devices with a mouse */
+.arrow {
+  position: absolute;
+  top: 8px;
+  bottom: 40px;
+  z-index: 2;
+  width: calc(var(--pad) - 4px);
+  min-width: 36px;
   border: none;
-  border-radius: 6px;
-  font-size: 0.95rem;
+  background: #000a;
+  color: #fff;
+  font-size: 2.2rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.arrow.left { left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
+.arrow.right { right: 0; border-radius: var(--radius) 0 0 var(--radius); }
+.strip-wrap:hover .arrow { opacity: 1; }
+@media (hover: none) { .arrow { display: none; } }
+
+/* ---------- Cards ---------- */
+.card {
+  flex: 0 0 240px;
+  scroll-snap-align: start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.15s, background 0.15s;
-}
-.card:hover,
-.card:focus-visible {
-  background: var(--card-hover);
-  transform: scale(1.05);
 }
 
+.card-art {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 14px #0006;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.card-icon { font-size: 2.6rem; opacity: 0.85; transition: opacity 0.2s; }
+
+/* Round play button that fades in on hover */
+.card-play {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  padding-left: 4px;
+  border-radius: 50%;
+  background: #fffffff0;
+  color: #000;
+  font-size: 1.3rem;
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.card-title {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.95rem;
+  color: #e4e4e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card:hover .card-art,
+.card:focus-visible .card-art { transform: scale(1.05); box-shadow: 0 10px 24px #000a; }
+.card:hover .card-icon,
+.card:focus-visible .card-icon { opacity: 0.25; }
+.card:hover .card-play,
+.card:focus-visible .card-play { opacity: 1; transform: scale(1); }
+.card:hover .card-title { color: #fff; }
+.card:focus-visible { outline: none; }
+.card:focus-visible .card-art { outline: 3px solid #fff; }
+
+/* ---------- Empty search + toast ---------- */
+/* While searching the banner is hidden, so push the rows below the top bar */
+body.searching #rows { padding-top: var(--topbar-h); }
+
+.empty { padding: 120px var(--pad); text-align: center; color: var(--muted); font-size: 1.1rem; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 30;
+  max-width: 90vw;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  font-weight: 500;
+  box-shadow: 0 6px 20px #0008;
+  transform: translate(-50%, 120px);
+  transition: transform 0.3s;
+}
+.toast.show { transform: translate(-50%, 0); }
+
+/* ---------- Phones ---------- */
 @media (max-width: 600px) {
-  .card { flex-basis: 60vw; }
+  /* Search box moves to its own line under the logo */
+  :root { --topbar-h: 130px; }
+  .topbar { flex-wrap: wrap; gap: 10px; }
+  .logo { font-size: 1.3rem; }
+  .btn-small { margin-left: auto; }
+  .search { order: 3; width: 100%; margin-left: 0; }
+  .hero { min-height: 52vh; padding-top: 120px; }
+  .hero-text { display: none; }
+  .card { flex-basis: 62vw; }
+  /* Touch screens have no hover, so show a small play button in the corner */
+  .card-play { opacity: 0.9; transform: scale(0.6); right: 4px; bottom: 4px; }
 }
