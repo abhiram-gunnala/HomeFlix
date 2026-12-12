@@ -326,7 +326,7 @@ async function loadLibrary(env) {
 async function stream(url, env, cors) {
   const id = url.searchParams.get("id");
   const drive = url.searchParams.get("drive");
-  if (!/^[\w!.~-]{1,200}$/.test(id || "") || !/^[\w!.~-]{1,200}$/.test(drive || "")) throw httpError(400, "Bad video id");
+  if (!/^[\w!.~=-]{1,400}$/.test(id || "") || !/^[\w!.~=-]{1,400}$/.test(drive || "")) throw httpError(400, "Bad video id");
   const item = await graphGet(`/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,@microsoft.graph.downloadUrl`, env);
   const link = item?.["@microsoft.graph.downloadUrl"];
   if (!link) throw httpError(404, "Video not found");

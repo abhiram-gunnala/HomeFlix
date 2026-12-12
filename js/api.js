@@ -57,7 +57,11 @@ const Api = {
   async directUrl(video) {
     const response = await fetch(`${this.streamUrl(video)}&format=json`);
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.url) throw new Error(data.error || "Couldn't get the video link");
+    if (!response.ok || !data.url) {
+      const error = new Error(data.error || `Helper error ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
     return data.url;
   },
 };

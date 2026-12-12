@@ -275,8 +275,12 @@ const Player = {
     document.body.classList.add("no-scroll");
 
     // iPhone/iPad browsers can't play these at all, so offer VLC straight away.
+    this.triedDirect = false;
+    this.directLink = null;
     if (IS_IOS && IOS_UNPLAYABLE.includes(video.ext)) {
-      this.showFallback(video);
+      Api.directUrl(video)
+        .then((link) => this.showFallback(video, link))
+        .catch((error) => this.showFallback(video, null, `Couldn't load this video: ${error.message}`));
       return;
     }
 
@@ -308,29 +312,59 @@ const Player = {
     this.saveTimer = setInterval(() => this.save(), 5000);
   },
 
-  // Couldn't play here: explain why and offer to open the file in VLC instead.
-  async showFallback(video) {
+  // The video failed to load. Find out why: a problem getting the file, or a format
+  // this browser can't play. Before giving up, try OneDrive's direct link once
+  // (some phones don't like being redirected).
+  async handleError(video) {
+    if (this.current !== video) return;
+    if (this.triedDirect) return this.showFallback(video, this.directLink);
+    let link;
+    try {
+      link = await Api.directUrl(video);
+    } catch (error) {
+      console.error(error);
+      if (this.current !== video) return;
+      if (error.status === 401) {
+        this.close();
+        Api.forget();
+        await askForPin("Please enter the PIN again.");
+        return start();
+      }
+      const reason = error instanceof TypeError ? "Couldn't reach the helper. Check your connection." : error.message;
+      return this.showFallback(video, null, `Couldn't load this video: ${reason}`);
+    }
+    if (this.current !== video) return;
+    this.triedDirect = true;
+    this.directLink = link;
+    const element = $("player-video");
+    element.src = link;
+    element.play().catch(() => {}); // if the phone wants a tap, the controls are there
+  },
+
+  // Show a message instead of the video, with "Open in VLC" when we have the link.
+  showFallback(video, link, message) {
     if (this.current !== video) return;
     const element = $("player-video");
     element.pause();
     element.hidden = true;
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    const kind = video.ext ? `.${video.ext} files` : "this video file";
-    $("player-fallback-text").textContent = IS_IOS
-      ? `iPhone and iPad can't play ${kind} in the browser. MP4 works best.`
-      : `This browser can't play ${kind}. MP4 works best.`;
+    const known = IOS_UNPLAYABLE.includes(video.ext) ? `.${video.ext} files` : "this video's format";
+    $("player-fallback-text").textContent =
+      message || `${IS_IOS ? "iPhone and iPad" : "This browser"} can't play ${known} here. MP4 (H.264) works best.`;
     const vlc = $("player-vlc");
-    vlc.textContent = "Getting the link…";
-    vlc.removeAttribute("href");
-    $("player-fallback").hidden = false;
-    try {
-      const link = await Api.directUrl(video);
+    vlc.onclick = null;
+    if (link) {
       vlc.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}`;
       vlc.textContent = "▶ Open in VLC";
-    } catch (error) {
-      vlc.textContent = "Couldn't get the link. Try again.";
-      console.error(error);
+    } else {
+      vlc.href = "#";
+      vlc.textContent = "↻ Try again";
+      vlc.onclick = (event) => {
+        event.preventDefault();
+        this.open(video);
+      };
     }
+    $("player-fallback").hidden = false;
   },
 
   save() {
@@ -370,7 +404,7 @@ $("player-video").addEventListener("ended", () => Player.close());
 
 $("player-close").addEventListener("click", () => Player.close());
 $("player-video").addEventListener("error", () => {
-  if (Player.current && $("player-video").getAttribute("src")) Player.showFallback(Player.current);
+  if (Player.current && $("player-video").getAttribute("src")) Player.handleError(Player.current);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("player").hidden) Player.close();

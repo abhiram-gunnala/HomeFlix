@@ -3,7 +3,7 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v7";
+const VERSION = "v8";
 const CACHE = `app-${VERSION}`;
 
 const APP_FILES = [
