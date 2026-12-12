@@ -3,7 +3,7 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v16";
+const VERSION = "v17";
 const CACHE = `app-${VERSION}`;
 
 const APP_FILES = [
@@ -36,21 +36,35 @@ self.addEventListener("activate", (event) => {
 });
 
 // Every request for our own files: try the internet first so you always get the newest
-// version, and fall back to the saved copy when offline. Anything else (Microsoft,
-// OneDrive, videos) is not touched and goes straight to the internet.
+// version. If it takes more than 3 seconds (slow mobile data) or fails (offline), use the
+// saved copy; the download keeps going in the background and updates the saved copy.
+// Anything else (Microsoft, OneDrive, videos) is not touched and goes straight to the internet.
+let slowUntil = 0; // for 30 s after a slow answer, use saved copies straight away
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
+  let saving = Promise.resolve();
+  const network = fetch(event.request).then((response) => {
+    if (response.ok && !url.search) {
+      const copy = response.clone();
+      saving = caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+    }
+    return response;
+  });
+  event.waitUntil(network.then(() => saving).catch(() => {}));
+
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok && !url.search) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }))
+    (async () => {
+      const saved = await caches.match(event.request, { ignoreSearch: true });
+      // Already found the connection slow a moment ago: don't wait again for each file.
+      if (saved && Date.now() < slowUntil) return saved;
+      const tooSlow = new Promise((resolve) => setTimeout(resolve, 3000));
+      const fast = await Promise.race([network.catch(() => null), tooSlow]);
+      if (fast) return fast;
+      if (saved) slowUntil = Date.now() + 30000;
+      return saved || network; // nothing saved: keep waiting for the internet
+    })()
   );
 });

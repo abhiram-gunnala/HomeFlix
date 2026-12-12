@@ -21,8 +21,11 @@ const MAX_WRONG_PINS = 8;      // per device address, per 15 minutes
 const MAX_WRONG_PINS_ALL = 12; // across everyone, per hour (keeps KV writes far below the free daily limit)
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, baseEnv) {
     const url = new URL(request.url);
+    // A per-request view of env, so calls in this request can share one token refresh.
+    const env = Object.create(baseEnv);
+    env.tokenRefresh = null;
     let cors = {};
 
     try {
@@ -290,13 +293,15 @@ async function requestTokens(env, body) {
     console.error("Token error", data);
     throw httpError(502, `Microsoft login problem: ${data.error_description || data.error}`);
   }
+  if (!data.access_token) throw httpError(502, "Microsoft login problem: no access token in the reply");
   const access = { token: data.access_token, expires: Date.now() + data.expires_in * 1000 };
   memoryToken = access; // also kept in memory, so OneDrive works even if storage writes fail
   // Storage has a daily write limit. If it's used up during a normal refresh, keep going:
   // Microsoft's previous refresh token stays valid, so nothing breaks.
   // During /setup there is no previous token, so a failed save must be reported.
   const firstConnect = body.grant_type === "authorization_code";
-  if (data.refresh_token) {
+  // Only write the refresh token when Microsoft actually sent a new one (saves KV writes).
+  if (data.refresh_token && data.refresh_token !== body.refresh_token) {
     try {
       await env.TOKENS.put("refresh_token", data.refresh_token);
     } catch (error) {
@@ -317,12 +322,23 @@ let memoryToken = null; // the newest access token, kept while this copy of the 
 
 async function getAccessToken(env) {
   if (memoryToken && memoryToken.expires - Date.now() > 120_000) return memoryToken.token;
-  const saved = JSON.parse((await env.TOKENS.get("access_token")) || "null");
-  if (saved && saved.expires - Date.now() > 120_000) return saved.token;
-
-  const refreshToken = await env.TOKENS.get("refresh_token");
-  if (!refreshToken) throw httpError(503, "Helper not connected to OneDrive yet. Open the /setup link.");
-  return requestTokens(env, { grant_type: "refresh_token", refresh_token: refreshToken });
+  // Many OneDrive calls run at once (one per folder). Let them share a single lookup and
+  // refresh, instead of each asking Microsoft for a new token and writing the same KV keys.
+  if (!env.tokenRefresh) {
+    env.tokenRefresh = (async () => {
+      const saved = JSON.parse((await env.TOKENS.get("access_token")) || "null");
+      if (saved && saved.expires - Date.now() > 120_000) {
+        memoryToken = saved;
+        return saved.token;
+      }
+      const refreshToken = await env.TOKENS.get("refresh_token");
+      if (!refreshToken) throw httpError(503, "Helper not connected to OneDrive yet. Open the /setup link.");
+      return requestTokens(env, { grant_type: "refresh_token", refresh_token: refreshToken });
+    })().finally(() => {
+      env.tokenRefresh = null;
+    });
+  }
+  return env.tokenRefresh;
 }
 
 async function graphGet(path, env) {
