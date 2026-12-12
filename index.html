@@ -35,15 +35,17 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <!-- ?v=33: change together with VERSION in sw.js, so every phone loads the same version of all files -->
-  <link rel="stylesheet" href="css/style.css?v=33">
+  <!-- ?v=34: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=34">
 </head>
 <body>
 
   <!-- Top bar (phones): app name and refresh -->
   <header class="topbar" id="topbar">
-    <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button>
-    <h1 class="logo"><img class="logo-mark" src="icons/logo.svg" width="28" height="28" alt=""><span id="app-name">My Media</span></h1>
+    <div class="top-left">
+      <h1 class="logo"><img class="logo-mark" src="icons/logo.svg" width="30" height="30" alt=""><span id="app-name">My Media</span></h1>
+      <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button>
+    </div>
     <button id="profile-btn" class="icon-btn profile-btn" type="button" hidden><span class="avatar-slot"></span></button>
   </header>
 
@@ -166,9 +168,9 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js?v=33"></script>
-  <script src="js/api.js?v=33"></script>
-  <script src="js/state.js?v=33"></script>
-  <script src="js/app.js?v=33"></script>
+  <script src="js/config.js?v=34"></script>
+  <script src="js/api.js?v=34"></script>
+  <script src="js/state.js?v=34"></script>
+  <script src="js/app.js?v=34"></script>
 </body>
 </html>
