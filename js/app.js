@@ -1311,6 +1311,7 @@ function showLibrary(data, { refreshHero = true } = {}) {
     const loose = data.rows.filter((row) => row.name === data.folder);
     const rest = data.rows.filter((row) => row.name !== data.folder);
     showRows([...rest, ...loose.map((row) => ({ ...row, name: "Other videos" }))]);
+    if (data.partial) showToast("Some season folders weren't read (too many folders). Move a few up a level.");
     prefetchPictures(data.rows);
   }
 }

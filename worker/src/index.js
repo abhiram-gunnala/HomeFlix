@@ -507,7 +507,10 @@ async function nestedVideos(files, driveId, path, env, budget) {
   const subfolders = files.filter((item) => item.folder && !item.remoteItem).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const found = [];
   for (const sub of subfolders) {
-    if (budget.left <= 0) break;
+    if (budget.left <= 0) {
+      budget.partial = true; // too many folders to read in one go
+      break;
+    }
     budget.left--;
     const inner = await listChildren(driveId, sub.id, env);
     const label = [...path, sub.name];
@@ -543,7 +546,7 @@ async function loadLibrary(env) {
 
   const rows = folderRows.filter((row) => row.videos.length).sort((a, b) => a.name.localeCompare(b.name));
   if (loose.length) rows.unshift({ name: folderName, videos: loose });
-  return { folder: folderName, rows };
+  return budget.partial ? { folder: folderName, rows, partial: true } : { folder: folderName, rows };
 }
 
 // ---------- Playing a video ----------
