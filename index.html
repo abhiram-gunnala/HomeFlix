@@ -42,10 +42,8 @@
 
   <!-- Top bar (phones): app name and refresh -->
   <header class="topbar" id="topbar">
-    <div class="top-left">
-      <h1 class="logo"><img class="logo-mark" src="icons/logo.svg" width="30" height="30" alt=""><span id="app-name">My Media</span></h1>
-      <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button>
-    </div>
+    <!-- The logo is the menu button (or swipe in from the left edge) -->
+    <h1 class="logo"><button id="menu-btn" class="logo-btn" type="button" aria-label="Menu" aria-controls="nav" aria-expanded="false"><img class="logo-mark" src="icons/logo.svg" width="34" height="34" alt=""><span id="app-name">My Media</span></button></h1>
     <button id="profile-btn" class="icon-btn profile-btn" type="button" hidden><span class="avatar-slot"></span></button>
   </header>
 
