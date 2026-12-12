@@ -6,7 +6,9 @@
   <!-- viewport-fit=cover lets the app use the whole screen on iPhones with a notch -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <!-- Colours the phone's status bar to match the app -->
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#121218" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#faf8fd" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
 
   <!-- Install as an app: name, icons, and "open full screen without the browser bar" -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -16,7 +18,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="My Media">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <!-- Security: only load scripts from this site, and only talk to Microsoft.
        Blocks injected scripts from anywhere else. -->
   <meta http-equiv="Content-Security-Policy" content="
@@ -32,8 +34,8 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <!-- ?v=24: change together with VERSION in sw.js, so every phone loads the same version of all files -->
-  <link rel="stylesheet" href="css/style.css?v=24">
+  <!-- ?v=25: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
 
@@ -141,8 +143,8 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js?v=24"></script>
-  <script src="js/api.js?v=24"></script>
-  <script src="js/app.js?v=24"></script>
+  <script src="js/config.js?v=25"></script>
+  <script src="js/api.js?v=25"></script>
+  <script src="js/app.js?v=25"></script>
 </body>
 </html>
