@@ -23,7 +23,7 @@ const ICONS = {
 };
 // A picture above the Resume / Up next buttons: the poster (tall) or video picture (wide).
 function setPanelArt(element, video) {
-  const url = video.poster || video.thumbnail;
+  const url = Api.picture(video.poster || video.thumbnail);
   element.hidden = !url;
   element.classList.toggle("wide", !video.poster);
   element.style.backgroundImage = url ? `url("${url}")` : "";
@@ -167,7 +167,7 @@ function renderArt(video, className) {
   const art = document.createElement("div");
   art.className = className;
   // Grid tiles show the poster if there is one; wide cards prefer the video's own picture.
-  const picture = className === "cw-art" ? video.thumbnail || video.poster : video.poster || video.thumbnail;
+  const picture = Api.picture(className === "cw-art" ? video.thumbnail || video.poster : video.poster || video.thumbnail);
   if (picture) {
     art.style.backgroundImage = `url("${picture}"), ${gradientFor(video.title)}`;
   } else {
@@ -327,7 +327,7 @@ function coverUrl(row) {
   return row.cover || row.videos.find((v) => v.poster)?.poster || row.videos.find((v) => v.thumbnail)?.thumbnail || null;
 }
 function coverOf(row) {
-  const url = coverUrl(row);
+  const url = Api.picture(coverUrl(row));
   return url ? `url("${url}"), ${gradientFor(row.name)}` : gradientFor(row.name);
 }
 
