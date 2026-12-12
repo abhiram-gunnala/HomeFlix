@@ -78,7 +78,7 @@ async function status(env) {
     try {
       const media = await graphGet(`/me/drive/root:/${encodeURIComponent(folder)}?$select=id`, env);
       checks.push([`Can read the "${folder}" folder`, Boolean(media), media ? "" : "folder not found"]);
-      if (media) checks.push(...(await probeFirstVideo(media.id, env)));
+      if (media) checks.push(...(await probeFirstVideo(env)));
     } catch (error) {
       checks.push([`Can read the "${folder}" folder`, false, error.message]);
     }
@@ -89,17 +89,21 @@ async function status(env) {
 
 // Ask OneDrive for the first 2 bytes of one video, like Safari does before playing.
 // A good answer is "206 Partial Content" with a video content type.
-async function probeFirstVideo(folderId, env) {
+async function probeFirstVideo(env) {
   try {
-    const list = await graphGet(`/me/drive/items/${folderId}/children?$top=50`, env);
-    const file = list?.value?.find(isVideo);
-    if (!file) return [];
-    const link = await downloadLink(`/drives/${file.parentReference.driveId}/items/${file.id}`, env);
+    // Same list the app sees, so videos in subfolders (Movies, ...) count too.
+    const library = await loadLibrary(env);
+    const video = library.rows?.find((row) => row.videos.length)?.videos[0];
+    if (!video) return [];
+    const link = await downloadLink(`/drives/${encodeURIComponent(video.driveId)}/items/${encodeURIComponent(video.id)}`, env);
     const response = await fetch(link, { headers: { Range: "bytes=0-1" } });
     await response.body?.cancel();
-    const type = response.headers.get("Content-Type") || "none";
+    const h = (name) => response.headers.get(name) || "none";
     const ok = response.status === 206;
-    return [[`Video test "${file.name}": answer ${response.status}, type ${type}`, ok]];
+    return [[
+      `Video test "${video.title}": answer ${response.status}, type ${h("Content-Type")}, ranges ${h("Accept-Ranges")}, range ${h("Content-Range")}, host ${new URL(response.url || link).host}`,
+      ok,
+    ]];
   } catch (error) {
     return [["Video test", false, error.message]];
   }
