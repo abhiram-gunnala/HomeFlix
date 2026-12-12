@@ -12,11 +12,13 @@ const SAMPLE_ROWS = [
 const ICONS = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-  folders: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  more: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
   cast: '<path d="M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6"/><circle cx="3.5" cy="20.5" r=".5" fill="currentColor"/>',
 };
 function icon(name) {
@@ -79,113 +81,6 @@ function showToast(message) {
 
 // ---------- Cards and rows ----------
 
-// Build one card. textContent (not innerHTML) so a file name can never inject HTML.
-function renderCard(video, row) {
-  const card = document.createElement("button");
-  card.className = "card";
-  card.dataset.title = video.title.toLowerCase(); // used by search
-  if (video.id) card.dataset.id = video.id;
-  card.setAttribute("aria-label", `Play ${video.title}`);
-
-  const art = document.createElement("div");
-  art.className = "card-art";
-  if (video.thumbnail) {
-    // The gradient underneath shows if the thumbnail link has expired.
-    art.style.backgroundImage = `url("${video.thumbnail}"), ${gradientFor(video.title)}`;
-    art.classList.add("has-thumb");
-  } else {
-    art.style.background = gradientFor(video.title);
-    const icon = document.createElement("span");
-    icon.className = "card-icon";
-    icon.textContent = iconFor(video.folder || row.name);
-    art.appendChild(icon);
-  }
-
-  const playIcon = document.createElement("span");
-  playIcon.className = "card-play";
-  playIcon.innerHTML = icon("play");
-  art.appendChild(playIcon);
-
-  // Thin red bar showing how far you've watched.
-  const progress = Player.progressOf(video);
-  if (progress > 0.02) {
-    const bar = document.createElement("span");
-    bar.className = "card-progress";
-    bar.style.width = `${Math.min(progress, 1) * 100}%`;
-    art.appendChild(bar);
-  }
-
-  const label = document.createElement("span");
-  label.className = "card-title";
-  label.textContent = video.title;
-
-  const meta = document.createElement("span");
-  meta.className = "card-meta";
-  const saved = Player.savedPosition(video);
-  const left = saved?.duration ? Math.max(1, Math.round((saved.duration - saved.seconds) / 60)) : null;
-  meta.textContent = [left ? `${left} min left` : "", video.folder || ""].filter(Boolean).join(" · ");
-
-  card.append(art, label, meta);
-  card.addEventListener("click", () => Player.open(video, card));
-
-  // Continue watching: a small × to take it off the list.
-  if (row.removable) {
-    const remove = document.createElement("span");
-    remove.className = "card-remove";
-    remove.setAttribute("role", "button");
-    remove.setAttribute("tabindex", "0");
-    remove.setAttribute("aria-label", `Remove ${video.title} from Continue watching`);
-    remove.innerHTML = icon("close");
-    const doRemove = (event) => {
-      event.stopPropagation();
-      event.preventDefault();
-      localStorage.removeItem(`pos:${video.id}`);
-      showRows(currentRows);
-      showToast("Removed from Continue watching.");
-    };
-    remove.addEventListener("click", doRemove);
-    remove.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") doRemove(event); });
-    art.appendChild(remove);
-  }
-  return card;
-}
-
-// Build one row: heading, a strip of cards, and left/right arrows.
-function renderRow(row) {
-  const section = document.createElement("section");
-  section.className = "row";
-
-  const heading = document.createElement("h2");
-  const name = document.createElement("span");
-  name.textContent = row.name;
-  const count = document.createElement("small");
-  count.textContent = `${row.videos.length} video${row.videos.length === 1 ? "" : "s"}`;
-  heading.append(name, " ", count);
-
-  const wrap = document.createElement("div");
-  wrap.className = "strip-wrap";
-
-  const strip = document.createElement("div");
-  strip.className = "strip";
-  for (const video of row.videos) strip.appendChild(renderCard(video, row));
-  wrap.appendChild(strip);
-
-  // Arrows scroll the strip by most of its visible width.
-  for (const dir of [-1, 1]) {
-    const arrow = document.createElement("button");
-    arrow.className = `arrow ${dir < 0 ? "left" : "right"}`;
-    arrow.setAttribute("aria-label", dir < 0 ? "Scroll left" : "Scroll right");
-    arrow.textContent = dir < 0 ? "‹" : "›";
-    arrow.addEventListener("click", () =>
-      strip.scrollBy({ left: dir * strip.clientWidth * 0.8, behavior: "smooth" })
-    );
-    wrap.appendChild(arrow);
-  }
-
-  section.append(heading, wrap);
-  return section;
-}
-
 // Videos you started but didn't finish, most recent first.
 function continueWatching(rows) {
   const seen = new Set();
@@ -206,39 +101,150 @@ function continueWatching(rows) {
 let currentView = "home";
 let currentFolder = null; // null = all folders
 
-// One square-ish tile for the grid, with the title over the picture.
+// Little helpers for the labels under each video.
+function formatDuration(seconds) {
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+}
+function daysSince(date) {
+  return date ? Math.floor((Date.now() - new Date(date).getTime()) / 86400000) : Infinity;
+}
+function addedText(date) {
+  const days = daysSince(date);
+  return days <= 0 ? "Added today" : days === 1 ? "Added yesterday" : `Added ${days} days ago`;
+}
+function minutesLeft(video) {
+  const saved = Player.savedPosition(video);
+  const total = saved?.duration || video.duration;
+  return saved && total ? Math.max(1, Math.round((total - saved.seconds) / 60)) : null;
+}
+
+// The picture part of a video: thumbnail (or colours), progress bar and badges.
+function renderArt(video, className) {
+  const art = document.createElement("div");
+  art.className = className;
+  if (video.thumbnail) {
+    art.style.backgroundImage = `url("${video.thumbnail}"), ${gradientFor(video.title)}`;
+  } else {
+    art.style.background = gradientFor(video.title);
+  }
+  const progress = Player.progressOf(video);
+  if (progress > 0.02 && progress < 0.95) {
+    const bar = document.createElement("span");
+    bar.className = "bar";
+    const fill = document.createElement("i");
+    fill.style.width = `${progress * 100}%`;
+    bar.appendChild(fill);
+    art.appendChild(bar);
+  }
+  return art;
+}
+
+// One video in a folder grid: 16:9 picture, title and a short line below.
 function renderTile(video, row) {
   const tile = document.createElement("button");
   tile.className = "tile";
   if (video.id) tile.dataset.id = video.id;
   tile.setAttribute("aria-label", `Play ${video.title}`);
-  const art = document.createElement("div");
-  art.className = "tile-art";
-  if (video.thumbnail) {
-    art.style.backgroundImage = `url("${video.thumbnail}"), ${gradientFor(video.title)}`;
-  } else {
-    art.style.background = gradientFor(video.title);
-    const icon = document.createElement("span");
-    icon.className = "tile-icon";
-    icon.textContent = iconFor(row?.name || "");
-    art.appendChild(icon);
+  const art = renderArt(video, "tile-art");
+  const watched = Player.progressOf(video) >= 0.95;
+  const fresh = daysSince(video.added) < 7;
+  if (watched) {
+    const badge = document.createElement("span");
+    badge.className = "badge-watched";
+    badge.innerHTML = icon("check");
+    art.appendChild(badge);
+  } else if (fresh) {
+    const badge = document.createElement("span");
+    badge.className = "badge-new";
+    badge.textContent = "NEW";
+    art.appendChild(badge);
   }
-  const progress = Player.progressOf(video);
-  if (progress > 0.02) {
-    const bar = document.createElement("span");
-    bar.className = "card-progress";
-    bar.style.width = `${Math.min(progress, 1) * 100}%`;
-    art.appendChild(bar);
+  if (video.duration) {
+    const pill = document.createElement("span");
+    pill.className = "badge-dur";
+    pill.textContent = formatDuration(video.duration);
+    art.appendChild(pill);
   }
   const label = document.createElement("span");
   label.className = "tile-title";
   label.textContent = video.title;
   const meta = document.createElement("span");
   meta.className = "tile-meta";
-  meta.textContent = video.folder || row?.name || "";
+  meta.textContent = watched ? "Watched" : fresh ? addedText(video.added) : video.folder || row?.name || "";
   tile.append(art, label, meta);
   tile.addEventListener("click", () => Player.open(video, tile));
   return tile;
+}
+
+// A wide Continue watching card with a ⋯ menu.
+function renderContinueCard(video) {
+  const card = document.createElement("div");
+  card.className = "cw-card";
+
+  const open = document.createElement("button");
+  open.className = "cw-open";
+  if (video.id) open.dataset.id = video.id;
+  open.setAttribute("aria-label", `Resume ${video.title}`);
+  const art = renderArt(video, "cw-art");
+  const play = document.createElement("span");
+  play.className = "cw-play";
+  play.innerHTML = icon("play");
+  art.appendChild(play);
+  open.appendChild(art);
+  open.addEventListener("click", () => Player.open(video, open));
+
+  const info = document.createElement("div");
+  info.className = "cw-info";
+  const text = document.createElement("div");
+  text.className = "cw-text";
+  const title = document.createElement("b");
+  title.textContent = video.title;
+  const meta = document.createElement("small");
+  const left = minutesLeft(video);
+  meta.textContent = [video.folder, left ? `${left} min left` : ""].filter(Boolean).join(" · ");
+  text.append(title, meta);
+
+  const more = document.createElement("button");
+  more.className = "cw-more";
+  more.setAttribute("aria-label", `More options for ${video.title}`);
+  more.setAttribute("aria-expanded", "false");
+  more.innerHTML = icon("more");
+
+  const menu = document.createElement("div");
+  menu.className = "cw-menu";
+  menu.hidden = true;
+  const item = (label, action) => {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      action();
+      showRows(currentRows);
+    });
+    return button;
+  };
+  menu.append(
+    item("Remove from Continue watching", () => {
+      localStorage.removeItem(`pos:${video.id}`);
+      showToast("Removed from Continue watching.");
+    }),
+    item("Mark as watched", () => {
+      const saved = Player.savedPosition(video);
+      const total = saved?.duration || video.duration || 1;
+      localStorage.setItem(`pos:${video.id}`, JSON.stringify({ seconds: total, duration: total, at: Date.now() }));
+      showToast("Marked as watched.");
+    })
+  );
+  more.addEventListener("click", () => {
+    menu.hidden = !menu.hidden;
+    more.setAttribute("aria-expanded", String(!menu.hidden));
+  });
+
+  info.append(text, more);
+  card.append(open, info, menu);
+  return card;
 }
 
 function renderGrid(videos, row) {
@@ -266,37 +272,52 @@ function renderStories(rows) {
       ring.className = "story-ring";
       const pic = document.createElement("span");
       pic.className = "story-pic";
-      pic.style.background = row ? coverOf(row) : "var(--surface)";
-      pic.style.backgroundSize = "cover";
-      pic.style.backgroundPosition = "center";
-      if (!row || !row.videos.some((v) => v.thumbnail)) pic.textContent = row ? iconFor(row.name) : "✦";
+      if (row) {
+        pic.style.background = coverOf(row);
+        pic.style.backgroundSize = "cover";
+        pic.style.backgroundPosition = "center";
+      } else {
+        pic.classList.add("story-all");
+        pic.textContent = "All";
+      }
       ring.appendChild(pic);
       const label = document.createElement("span");
       label.className = "story-name";
       label.textContent = name;
       button.append(ring, label);
-      button.addEventListener("click", () => {
-        currentFolder = value;
-        drawHome();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
+      button.addEventListener("click", () => showFolder(value));
       return button;
     })
   );
 }
 
-function sectionHeading(text, count) {
+function sectionHeading(text, { count, seeAll } = {}) {
   const heading = document.createElement("h2");
   heading.className = "section-title";
   const name = document.createElement("span");
   name.textContent = text;
   heading.appendChild(name);
-  if (count !== undefined) {
+  if (seeAll) {
+    const link = document.createElement("button");
+    link.className = "see-all";
+    link.textContent = "See all";
+    link.setAttribute("aria-label", `See all ${count} videos in ${text}`);
+    link.addEventListener("click", seeAll);
+    heading.appendChild(link);
+  } else if (count !== undefined) {
     const small = document.createElement("small");
     small.textContent = `${count} video${count === 1 ? "" : "s"}`;
-    heading.append(" ", small);
+    heading.appendChild(small);
   }
   return heading;
+}
+
+const HOME_LIMIT = 6; // videos per folder on Home before "See all"
+
+function showFolder(name) {
+  currentFolder = name;
+  drawHome();
+  window.scrollTo({ top: 0 });
 }
 
 // Home: circles, Continue watching (sideways strip), then one grid per folder.
@@ -307,8 +328,10 @@ function drawHome() {
 
   const started = currentFolder ? [] : continueWatching(rows);
   if (started.length) {
-    const strip = renderRow({ name: "Continue watching", videos: started, removable: true });
-    $("continue").replaceChildren(strip);
+    const strip = document.createElement("div");
+    strip.className = "cw-strip";
+    strip.append(...started.map(renderContinueCard));
+    $("continue").replaceChildren(sectionHeading("Continue watching"), strip);
   } else {
     $("continue").replaceChildren();
   }
@@ -318,7 +341,12 @@ function drawHome() {
     ...shown.map((row) => {
       const section = document.createElement("section");
       section.className = "grid-section";
-      section.append(sectionHeading(row.name, row.videos.length), renderGrid(row.videos, row));
+      const limited = !currentFolder && row.videos.length > HOME_LIMIT;
+      const videos = limited ? row.videos.slice(0, HOME_LIMIT) : row.videos;
+      section.append(
+        sectionHeading(row.name, { count: row.videos.length, seeAll: limited ? () => showFolder(row.name) : null }),
+        renderGrid(videos, row)
+      );
       return section;
     })
   );
@@ -601,7 +629,7 @@ const Player = {
     // redrawn, so find that video again by its id.
     const id = this.opener?.dataset.id;
     const target = this.opener?.isConnected ? this.opener
-      : id && [...document.querySelectorAll(".tile[data-id], .card[data-id]")].find((el) => el.dataset.id === id && el.offsetParent);
+      : id && [...document.querySelectorAll(".tile[data-id], .cw-open[data-id]")].find((el) => el.dataset.id === id && el.offsetParent);
     target?.focus({ preventScroll: true });
   },
 };

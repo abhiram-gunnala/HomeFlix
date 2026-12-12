@@ -339,6 +339,8 @@ function toVideo(file, driveId) {
     driveId,
     title: file.name.replace(/\.[^.]+$/, ""),
     ext: (file.name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase(),
+    duration: file.video?.duration ? Math.round(file.video.duration / 1000) : null, // seconds
+    added: file.createdDateTime || null,
     thumbnail: file.thumbnails?.[0]?.large?.url ?? null,
   };
 }
