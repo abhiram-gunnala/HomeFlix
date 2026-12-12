@@ -470,10 +470,26 @@ function drawHome() {
       section.className = "grid-section";
       const limited = !currentFolder && row.videos.length > HOME_LIMIT;
       const videos = limited ? row.videos.slice(0, HOME_LIMIT) : row.videos;
-      section.append(
-        sectionHeading(row.name, { count: row.videos.length, seeAll: limited ? () => showFolder(row.name) : null }),
-        renderGrid(videos, row)
-      );
+      section.append(sectionHeading(row.name, { count: row.videos.length, seeAll: limited ? () => showFolder(row.name) : null }));
+      if (!currentFolder || !row.videos.some((video) => video.season)) {
+        section.append(renderGrid(videos, row));
+        return section;
+      }
+      // Inside a gallery with season folders: one block per season, episodes in order.
+      const groups = new Map();
+      for (const video of row.videos) {
+        const key = video.season || "";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(video);
+      }
+      for (const [season, list] of groups) {
+        if (season) {
+          const heading = sectionHeading(season, { count: list.length });
+          heading.classList.add("season-title");
+          section.append(heading);
+        }
+        section.append(renderGrid(list, row));
+      }
       return section;
     })
   );
@@ -1295,6 +1311,7 @@ function showLibrary(data, { refreshHero = true } = {}) {
     const loose = data.rows.filter((row) => row.name === data.folder);
     const rest = data.rows.filter((row) => row.name !== data.folder);
     showRows([...rest, ...loose.map((row) => ({ ...row, name: "Other videos" }))]);
+    if (data.partial) showToast("Some season folders weren't read (too many folders). Move a few up a level.");
     prefetchPictures(data.rows);
   }
 }

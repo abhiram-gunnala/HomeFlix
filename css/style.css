@@ -1131,3 +1131,4 @@ body.no-scroll { overflow: hidden; }
 .view-title, .search { margin-left: calc(52px + var(--safe-left)) !important; }
 .search { width: calc(100% - 52px - var(--safe-left)); }
 .topbar .menu-btn { position: relative; } .topbar .menu-btn::after { content: ""; position: absolute; inset: -4px; } /* 44px tap area */
+.season-title { margin-top: 18px; font-size: 1.05rem; color: var(--muted); }
