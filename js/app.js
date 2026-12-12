@@ -242,7 +242,7 @@ function renderContinueCard(video) {
   play.innerHTML = icon("play");
   art.appendChild(play);
   open.appendChild(art);
-  open.addEventListener("click", () => Player.open(video, open));
+  open.addEventListener("click", () => Player.open(video, open, { resume: true })); // straight back in
 
   const info = document.createElement("div");
   info.className = "cw-info";
@@ -519,6 +519,10 @@ function setHero({ tag = "", title, text = "", buttons = [] }) {
 const Player = {
   current: null,
   saveTimer: null,
+  resumeAt: 0,      // where this video should (re)start, in seconds
+  ready: false,     // true once it's really playing at that spot (before that, nothing is saved)
+  startOver: false, // you chose "Start over", so a small position may replace a big one
+  recoveries: 0,    // how many times this video was reloaded after an error
 
   // Where you stopped, saved on this device: { seconds, duration, at }.
   savedPosition(video) {
@@ -530,7 +534,8 @@ const Player = {
     return saved ? saved.seconds / saved.duration : 0;
   },
 
-  async open(video, opener) {
+  // resume: true = continue where you left off without asking (Continue watching cards).
+  async open(video, opener, { resume = false } = {}) {
     if (opener) this.opener = opener;
     if (video.sample) {
       showToast("This is sample data. Your own videos appear once the helper is set up.");
@@ -547,10 +552,11 @@ const Player = {
     document.body.classList.add("no-scroll");
 
     // iPhone/iPad browsers can't play these at all, so offer VLC straight away.
-    this.triedDirect = false;
+    this.recoveries = 0;
     this.directLink = null;
     this.cancelUpNext();
     $("resume-choice").hidden = true;
+    $("tap-play").hidden = true;
     if (needsVlc(video)) {
       Api.directUrl(video)
         .then((link) => this.showFallback(video, link))
@@ -563,11 +569,12 @@ const Player = {
     const progress = this.progressOf(video);
     if (progress > 0.02 && progress < 0.95) {
       const saved = this.savedPosition(video);
+      if (resume) return this.start(video, saved.seconds);
       element.removeAttribute("src");
       element.hidden = true;
       $("resume-from").textContent = `Resume from ${formatDuration(saved.seconds)}`;
       $("resume-from").onclick = () => this.start(video, saved.seconds);
-      $("start-over").onclick = () => this.start(video, 0);
+      $("start-over").onclick = () => this.start(video, 0, { startOver: true });
       $("resume-choice").hidden = false;
       setTimeout(() => $("resume-from").focus({ preventScroll: true }), 60);
       return;
@@ -576,13 +583,17 @@ const Player = {
   },
 
   // Load the video and play it from "startAt" seconds.
-  async start(video, startAt) {
+  async start(video, startAt, { startOver = false } = {}) {
     if (this.current !== video) return;
     const element = $("player-video");
     $("resume-choice").hidden = true;
     element.hidden = false;
+    this.resumeAt = startAt;
+    this.startOver = startAt === 0 && startOver;
+    this.ready = false;
+    // Also used after an error: the reloaded video jumps back to resumeAt.
     element.onloadedmetadata = () => {
-      if (startAt > 0 && startAt < element.duration - 10) element.currentTime = startAt;
+      if (this.resumeAt > 0 && this.resumeAt < element.duration - 10) element.currentTime = this.resumeAt;
     };
     setMediaSession(video);
     // Phones: play full screen. On iPhone, a video without "playsinline" opens in the
@@ -593,50 +604,63 @@ const Player = {
     element.src = Api.streamUrl(video);
     if (phone && !IS_IOS) element.requestFullscreen?.().catch(() => {}); // Android
 
-    // Save the position every 5 seconds while it plays.
+    // The position is saved every 5 seconds while playing, and on pause/seek/leaving
+    // (see the listeners below the player).
     clearInterval(this.saveTimer);
-    this.saveTimer = setInterval(() => this.save(), 5000);
+    this.play(video);
+  },
 
+  // Start playing. If the browser wants a tap first (iPhone after "Up next"),
+  // show a big "Tap to play" button instead of silently sitting there.
+  async play(video) {
+    const element = $("player-video");
     try {
       await element.play();
     } catch (error) {
-      // NotAllowedError = the browser wants a tap first (the controls are there for that).
+      if (this.current !== video) return;
+      if (error.name === "NotAllowedError") {
+        $("tap-play").hidden = false;
+        $("tap-play").focus({ preventScroll: true });
+        return;
+      }
       // Loading problems are handled by the video's "error" event.
-      if (!["NotAllowedError", "NotSupportedError", "AbortError"].includes(error.name)) {
+      if (!["NotSupportedError", "AbortError"].includes(error.name)) {
         console.error(error);
         showToast("Couldn't play this video. Check your connection and try again.");
       }
     }
-
   },
 
-  // The video failed to load. Find out why: a problem getting the file, or a format
-  // this browser can't play. Before giving up, try OneDrive's direct link once
-  // (some phones don't like being redirected).
+  // The video failed to load or stopped (for example OneDrive's link expired after a
+  // long pause, or the network dropped). Reload it with a fresh direct OneDrive link and
+  // continue from the same spot, up to 2 times. If it still fails, find out why: a
+  // problem getting the file, or a format this browser can't play.
   async handleError(video) {
     if (this.current !== video) return;
-    if (this.triedDirect) return this.showFallback(video, this.directLink);
+    const element = $("player-video");
+    const code = element.error?.code;
+    // A format problem won't get better by trying again.
+    const formatProblem = this.recoveries > 0 && (code === 3 || code === 4);
+    if (this.recoveries >= 2 || formatProblem) return this.showFallback(video, this.directLink);
+
+    // Remember where we were before the video element forgets it.
+    if (this.ready && element.currentTime > 1) this.resumeAt = element.currentTime;
+    this.ready = false;
+    this.recoveries += 1;
     let link;
     try {
       link = await Api.directUrl(video);
     } catch (error) {
       console.error(error);
       if (this.current !== video) return;
-      if (error.status === 401) {
-        this.close();
-        Api.forget();
-        await askForPin("Please enter the PIN again.");
-        return start();
-      }
+      if (error.status === 401) return pinLost();
       const reason = error instanceof TypeError ? "Couldn't reach the helper. Check your connection." : error.message;
       return this.showFallback(video, null, `Couldn't load this video: ${reason}`);
     }
     if (this.current !== video) return;
-    this.triedDirect = true;
     this.directLink = link;
-    const element = $("player-video");
-    element.src = link;
-    element.play().catch(() => {}); // if the phone wants a tap, the controls are there
+    element.src = link; // onloadedmetadata jumps back to resumeAt
+    this.play(video);
   },
 
   // Show a message instead of the video, with "Open in VLC" when we have the link.
@@ -712,7 +736,11 @@ const Player = {
 
   save() {
     const element = $("player-video");
-    if (!this.current || !element.duration) return;
+    // Only save once the video really plays at the right spot, so a reload after an
+    // error (which starts at 0 for a moment) can't wipe your place.
+    if (!this.current || !this.ready || !(element.duration > 0)) return;
+    const saved = this.savedPosition(this.current);
+    if (saved && saved.seconds > 30 && element.currentTime < 5 && !this.startOver) return;
     localStorage.setItem(
       `pos:${this.current.id}`,
       JSON.stringify({ seconds: element.currentTime, duration: element.duration, at: Date.now() })
@@ -728,6 +756,7 @@ const Player = {
     if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
     this.save();
     clearInterval(this.saveTimer);
+    $("tap-play").hidden = true;
     const element = $("player-video");
     element.pause();
     element.removeAttribute("src");
@@ -756,7 +785,44 @@ document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement && Player.current && !Player.upNext && !$("player-video").ended && window.matchMedia("(max-width: 600px)").matches) Player.close();
 });
 // Finished a video: save it as watched and go back to the list.
-$("player-video").addEventListener("ended", () => Player.finished());
+$("player-video").addEventListener("ended", () => {
+  clearInterval(Player.saveTimer);
+  Player.finished();
+});
+
+// Saving your place: every 5 seconds while playing, and whenever you pause, jump,
+// switch apps or close the page. Nothing runs while paused.
+{
+  const element = $("player-video");
+  // "Ready" = playing at (or near) the spot it should start from.
+  element.addEventListener("timeupdate", () => {
+    if (Player.ready || !Player.current || element.paused) return;
+    const target = Player.resumeAt;
+    const s = element.seekable;
+    const canJump = s.length > 0 && s.end(s.length - 1) >= target;
+    // Ready when it plays near the spot, or when that spot can't be reached at all
+    // (save() still won't replace a big position with a tiny one).
+    if (target <= 0 || target >= element.duration - 10 || Math.abs(element.currentTime - target) < 15 || (!canJump && element.currentTime > 0)) Player.ready = true;
+  });
+  element.addEventListener("playing", () => {
+    $("tap-play").hidden = true;
+    clearInterval(Player.saveTimer);
+    Player.saveTimer = setInterval(() => Player.save(), 5000);
+  });
+  element.addEventListener("pause", () => {
+    clearInterval(Player.saveTimer);
+    Player.save();
+  });
+  element.addEventListener("seeked", () => Player.save());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") Player.save();
+  });
+  window.addEventListener("pagehide", () => Player.save());
+  $("tap-play").addEventListener("click", () => {
+    $("tap-play").hidden = true;
+    if (Player.current) Player.play(Player.current);
+  });
+}
 
 $("player-close").addEventListener("click", () => Player.close());
 
@@ -814,6 +880,16 @@ function showRetry(tag, title, text) {
 }
 
 // ---------- PIN screen ----------
+
+// The pass stopped working (expired, or the PIN was changed): close the player,
+// ask for the PIN again and reload the list. The one place that handles this.
+async function pinLost() {
+  if (Player.current) Player.close();
+  Api.forget();
+  localStorage.removeItem("library");
+  await askForPin("Please enter the PIN again.");
+  return start();
+}
 
 // Show the PIN screen and wait until a correct PIN is entered.
 function askForPin(message = "") {
@@ -902,13 +978,7 @@ async function start() {
     if (!cached || (changed && !$("search").value)) showLibrary(data, { refreshHero: !cached });
   } catch (error) {
     console.error(error);
-    if (error.status === 401) {
-      // Pass expired or the PIN was changed: ask again.
-      Api.forget();
-      localStorage.removeItem("library");
-      await askForPin("Please enter the PIN again.");
-      return start();
-    }
+    if (error.status === 401) return pinLost(); // pass expired or the PIN was changed
     if (!cached) showRetry("Something went wrong", "Couldn't load your videos", error.message);
     else showToast(updateProblem(error));
   }
@@ -930,14 +1000,8 @@ async function refreshNow(button) {
     if (changed) showLibrary(data, { refreshHero: false });
     showToast(changed ? "Updated with your latest videos." : "Everything is up to date.");
   } catch (error) {
-    if (error.status === 401) {
-      Api.forget();
-      localStorage.removeItem("library");
-      await askForPin("Please enter the PIN again.");
-      start();
-    } else {
-      showToast(updateProblem(error));
-    }
+    if (error.status === 401) pinLost();
+    else showToast(updateProblem(error));
   } finally {
     button.classList.remove("spinning");
   }

@@ -572,6 +572,13 @@ button { font: inherit; }
 .player-title { flex: 1; min-width: 0; }
 
 /* Resume / Up next panels inside the player */
+/* "Tap to play": a big button over the video when the browser needs a tap first */
+.tap-play {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
+  padding: 16px 32px; font-size: 1.15rem; box-shadow: 0 8px 30px rgba(0, 0, 0, .6);
+}
+.tap-play[hidden] { display: none; }
+
 .player-panel {
   flex: 1;
   display: flex;

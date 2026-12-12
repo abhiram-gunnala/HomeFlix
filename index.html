@@ -88,6 +88,8 @@
       <button id="player-cast" class="player-close player-cast" aria-label="Play on TV" title="Play on TV" data-icon="cast"></button>
     </div>
     <video id="player-video" controls playsinline preload="metadata"></video>
+    <!-- Shown when the browser wants a tap before playing (for example iPhone after "Up next") -->
+    <button id="tap-play" class="btn btn-play tap-play" type="button" hidden><span data-icon="play"></span> Tap to play</button>
     <!-- Started before: resume or start over -->
     <div id="resume-choice" class="player-panel" hidden>
       <button id="resume-from" class="btn btn-play" type="button">Resume</button>

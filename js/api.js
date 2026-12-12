@@ -1,6 +1,22 @@
 // Talks to your Cloudflare Worker, which reads OneDrive for the app.
 // Nobody signs in to Microsoft here: the app only needs the PIN once per device.
 
+// fetch with a time limit. A slow or stuck connection gives the same error as no
+// connection (a TypeError), so the app shows "Couldn't reach the helper".
+async function fetchWithTimeout(url, options = {}, ms = 10000) {
+  const signal = AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  try {
+    return await fetch(url, { ...options, signal });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      const timeout = new TypeError("Couldn't reach the helper (it took too long)");
+      timeout.timeout = true;
+      throw timeout;
+    }
+    throw error;
+  }
+}
+
 const Api = {
   // The 180-day pass the helper gives after a correct PIN, saved on this device.
   get pass() {
@@ -17,11 +33,11 @@ const Api = {
 
   // Send the PIN. Throws an error with a friendly message if it's wrong.
   async unlock(pin) {
-    const response = await fetch(`${this.base()}/api/unlock`, {
+    const response = await fetchWithTimeout(`${this.base()}/api/unlock`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pin }),
-    });
+    }, 10000);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "Couldn't reach the helper");
     localStorage.setItem("pass", data.pass);
@@ -34,9 +50,9 @@ const Api = {
   // Get the rows: { folder, rows: [{ name, videos: [{ id, driveId, title, thumbnail }] }] }.
   // rows is null when the Media folder doesn't exist.
   async library() {
-    const response = await fetch(`${this.base()}/api/library`, {
+    const response = await fetchWithTimeout(`${this.base()}/api/library`, {
       headers: { Authorization: `Bearer ${this.pass}` },
-    });
+    }, 15000);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(data.error || `Helper error ${response.status}`);
@@ -55,7 +71,7 @@ const Api = {
 
   // OneDrive's direct link to the file (valid about an hour), for other apps like VLC.
   async directUrl(video) {
-    const response = await fetch(`${this.streamUrl(video)}&format=json`);
+    const response = await fetchWithTimeout(`${this.streamUrl(video)}&format=json`, {}, 10000);
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) {
       const error = new Error(data.error || `Helper error ${response.status}`);
