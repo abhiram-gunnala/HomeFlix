@@ -1130,3 +1130,4 @@ body.no-scroll { overflow: hidden; }
 .stories { padding-left: calc(60px + var(--safe-left)); }
 .view-title, .search { margin-left: calc(52px + var(--safe-left)) !important; }
 .search { width: calc(100% - 52px - var(--safe-left)); }
+.topbar .menu-btn { position: relative; } .topbar .menu-btn::after { content: ""; position: absolute; inset: -4px; } /* 44px tap area */
