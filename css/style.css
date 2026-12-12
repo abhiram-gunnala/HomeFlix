@@ -294,6 +294,11 @@ button { font: inherit; }
   background: var(--surface);
 }
 .cw-open { display: block; width: 100%; padding: 0; border: none; background: none; cursor: pointer; }
+/* Pictures fade in softly over the soft colour; saved ones appear at once */
+.art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.18s ease-out; }
+.grid-posters .art-img { object-position: center top; }
+.art-img.loaded { opacity: 1; }
+.art-img.instant { transition: none; }
 .cw-art { position: relative; aspect-ratio: 16 / 9; background-size: cover; background-position: center; }
 .cw-play {
   position: absolute;
@@ -709,23 +714,60 @@ button { font: inherit; }
 .upnext-title { margin: 0; font-size: 1.3rem; font-weight: 700; }
 .upnext-count { margin: 0 0 8px; color: var(--muted); }
 
-/* "Play on TV" options */
-.cast-sheet {
+/* Bottom sheet (Play on TV, and later other option lists): compact rows in one rounded card */
+.sheet {
   position: absolute;
-  inset: auto 0 0 0;
+  left: 50%;
+  bottom: 0;
   z-index: 3;
+  width: min(440px, 100%);
+  max-height: 70%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 20px calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
-  border-radius: 18px 18px 0 0;
-  background: #1a1a1a;
-  box-shadow: 0 -8px 30px #000a;
+  padding: 8px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  border-radius: 20px 20px 0 0;
+  background: #1d1c25f2;
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 -10px 40px #0009;
+  transform: translateX(-50%);
+  animation: sheet-up 0.22s ease-out;
 }
-.cast-sheet .btn { min-height: 52px; }
-.cast-sheet a.btn:not([href]) { opacity: 0.6; }
-.cast-title { margin: 0 0 4px; font-weight: 700; font-size: 1.1rem; }
-.cast-note { margin: 0 0 6px; color: var(--muted); font-size: 0.85rem; }
+@keyframes sheet-up { from { transform: translate(-50%, 24px); opacity: 0; } }
+.sheet-grab { width: 36px; height: 5px; margin: 0 auto 6px; border-radius: 3px; background: #ffffff33; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px; }
+.sheet-title { margin: 0; font-size: 15px; font-weight: 600; color: #f3f1f8; }
+.sheet-x { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 50%; background: #ffffff1a; color: #f3f1f8; cursor: pointer; }
+.sheet-x svg { width: 15px; height: 15px; }
+.sheet-list { overflow-y: auto; border-radius: 14px; background: #ffffff0d; }
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  color: #f3f1f8;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.sheet-item + .sheet-item { box-shadow: inset 0 0.5px 0 #ffffff1a; }
+.sheet-item:active { background: #ffffff12; }
+.sheet-item:focus-visible { outline: 2px solid #c7b9ff; outline-offset: -2px; border-radius: 14px; }
+.sheet-item[aria-disabled="true"] { pointer-events: none; }
+.sheet-icon { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #c7b9ff2e; color: #d9cffd; }
+.sheet-icon svg { width: 19px; height: 19px; }
+.sheet-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sheet-text b { font-size: 15px; font-weight: 600; }
+.sheet-text small { color: #a3a0b3; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet-go { flex: 0 0 auto; color: #a3a0b3; display: grid; place-items: center; }
+.sheet-go svg { width: 16px; height: 16px; }
+.sheet-spin { width: 16px; height: 16px; border: 2px solid #ffffff33; border-top-color: #d9cffd; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.sheet-foot { margin: 10px 4px 0; color: #a3a0b3; font-size: 12px; text-align: center; }
 .player-title { font-weight: 600; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Stop the page behind the player from scrolling */

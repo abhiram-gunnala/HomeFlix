@@ -47,7 +47,7 @@ export default {
           return json(await loadLibrary(env), cors);
         case "/api/thumb":
           await requirePass(url.searchParams.get("t"), env);
-          return await thumb(url, env);
+          return await thumb(url, env, cors);
         case "/api/stream":
           await requirePass(url.searchParams.get("t"), env);
           return await stream(url, env, cors);
@@ -405,11 +405,14 @@ function hasPicture(file) {
 
 async function pictureUrl(file, driveId, env) {
   if (!hasPicture(file)) return null;
-  const params = new URLSearchParams({ id: file.id, drive: driveId, s: await sign(`thumb|${driveId}|${file.id}`, env) });
+  // v changes only when the picture changes, so phones can keep their copy for good.
+  const version = (await sha256(file.cTag || file.eTag || file.lastModifiedDateTime || "")).slice(0, 6);
+  const v = base64url(version);
+  const params = new URLSearchParams({ id: file.id, drive: driveId, v, s: await sign(`thumb|${driveId}|${file.id}`, env) });
   return `${env.origin}/api/thumb?${params}`;
 }
 
-async function thumb(url, env) {
+async function thumb(url, env, cors = {}) {
   const id = url.searchParams.get("id");
   const drive = url.searchParams.get("drive");
   if (!/^[\w!.~=-]{1,400}$/.test(id || "") || !/^[\w!.~=-]{1,400}$/.test(drive || "")) throw httpError(400, "Bad picture id");
@@ -422,8 +425,10 @@ async function thumb(url, env) {
   if (!response.ok || !type.startsWith("image/")) throw httpError(404, "Picture not found");
   return new Response(response.body, {
     headers: {
+      ...cors, // lets the app's service worker keep a copy on the phone
       "Content-Type": type,
-      "Cache-Control": "private, max-age=86400",
+      // Links carry v= (changes when the picture changes), so a copy can be kept for a year.
+      "Cache-Control": "private, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     },
