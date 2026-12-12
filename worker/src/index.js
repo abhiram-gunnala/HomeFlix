@@ -417,12 +417,15 @@ async function thumb(url, env) {
   const response = await fetch(`${GRAPH}/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/thumbnails/0/large/content`, {
     headers: { Authorization: `Bearer ${await getAccessToken(env)}` },
   });
-  if (!response.ok) throw httpError(404, "Picture not found");
+  const type = response.headers.get("Content-Type") || "";
+  // Only ever hand out pictures.
+  if (!response.ok || !type.startsWith("image/")) throw httpError(404, "Picture not found");
   return new Response(response.body, {
     headers: {
-      "Content-Type": response.headers.get("Content-Type") || "image/jpeg",
+      "Content-Type": type,
       "Cache-Control": "private, max-age=86400",
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
     },
   });
 }
