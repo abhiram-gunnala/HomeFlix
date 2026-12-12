@@ -802,7 +802,10 @@ $("player-video").addEventListener("ended", () => {
     const canJump = s.length > 0 && s.end(s.length - 1) >= target;
     // Ready when it plays near the spot, or when that spot can't be reached at all
     // (save() still won't replace a big position with a tiny one).
-    if (target <= 0 || target >= element.duration - 10 || Math.abs(element.currentTime - target) < 15 || (!canJump && element.currentTime > 0)) Player.ready = true;
+    if (target <= 0 || target >= element.duration - 10 || Math.abs(element.currentTime - target) < 5 || (!canJump && (s.length > 0 || element.currentTime > 10))) {
+      Player.ready = true;
+      Player.recoveries = 0; // playing fine again: allow fresh recoveries later in a long film
+    }
   });
   element.addEventListener("playing", () => {
     $("tap-play").hidden = true;
