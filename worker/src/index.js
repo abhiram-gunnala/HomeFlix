@@ -589,9 +589,28 @@ async function stream(url, env, cors) {
 
 const DEFAULT_PROFILES = [{ id: "p1", name: "Abhiram" }, { id: "p2", name: "Guest" }];
 const PROFILE_ID = /^p[1-6]$/;
-const STATE_KEY = /^[\w!.~=-]{1,450}$/;
+const STATE_KEY = /^[\w!.~=-]{1,120}$/; // real keys are driveId!itemId, about 40 characters
 const MAX_STATE_ITEMS = 1000;
+const MAX_LIST_ITEMS = 500;
+const MAX_STATE_BYTES = 64 * 1024;
 const YEAR_MS = 365 * 24 * 3600 * 1000;
+
+// Read a small body. Too big (or no size given) = 413, before reading it.
+async function readSmallBody(request, max) {
+  const length = Number(request.headers.get("Content-Length"));
+  if (!request.headers.has("Content-Length") || !(length <= max)) throw httpError(413, "Too big");
+  const text = await request.text();
+  if (text.length > max) throw httpError(413, "Too big");
+  return text;
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw httpError(400, "Bad JSON");
+  }
+}
 
 async function readProfiles(env) {
   const saved = JSON.parse((await env.TOKENS.get("profiles")) || "null");
@@ -606,9 +625,7 @@ function cleanName(name) {
 async function profilesRoute(request, env, cors) {
   if (request.method === "GET") return json({ profiles: await readProfiles(env) }, cors);
   if (request.method !== "POST") throw httpError(405, "Use GET or POST");
-  const text = await request.text();
-  if (text.length > 4096) throw httpError(400, "Too big");
-  const { profiles } = JSON.parse(text || "{}");
+  const { profiles } = parseJson(await readSmallBody(request, 4096)) || {};
   if (!Array.isArray(profiles) || !profiles.length || profiles.length > 6) throw httpError(400, "1 to 6 profiles");
   const ids = new Set();
   const list = profiles.map((p) => {
@@ -644,6 +661,9 @@ function mergeInto(target, changes, now) {
     if (!STATE_KEY.test(key) || !entry) throw httpError(400, "Bad change");
     entry.at = Math.min(entry.at, now); // a phone with a wrong clock can't win forever
     const old = target[key];
+    // Only the time changed, within a minute: nothing new to save (protects the daily writes).
+    const sameAsOld = old && ["s", "d", "done", "hidden", "on"].every((f) => old[f] === entry[f]);
+    if (sameAsOld && entry.at - old.at < 60_000) continue;
     if (!old || entry.at > old.at) {
       target[key] = entry;
       changed = true;
@@ -652,7 +672,7 @@ function mergeInto(target, changes, now) {
   return changed;
 }
 
-function prune(items, now) {
+function prune(items, now, max = MAX_STATE_ITEMS) {
   const keys = Object.keys(items).filter((key) => {
     if (now - items[key].at > YEAR_MS) {
       delete items[key];
@@ -660,8 +680,8 @@ function prune(items, now) {
     }
     return true;
   });
-  if (keys.length > MAX_STATE_ITEMS) {
-    keys.sort((a, b) => items[a].at - items[b].at).slice(0, keys.length - MAX_STATE_ITEMS).forEach((key) => delete items[key]);
+  if (keys.length > max) {
+    keys.sort((a, b) => items[a].at - items[b].at).slice(0, keys.length - max).forEach((key) => delete items[key]);
   }
 }
 
@@ -676,14 +696,7 @@ async function stateRoute(request, url, env, cors) {
     return json(JSON.parse((await env.TOKENS.get(`state:${p}`)) || "null") || emptyState(), cors);
   }
   if (request.method !== "POST") throw httpError(405, "Use GET or POST");
-  const text = await request.text();
-  if (text.length > 32 * 1024) throw httpError(400, "Too big");
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    throw httpError(400, "Bad JSON");
-  }
+  const body = parseJson(await readSmallBody(request, 32 * 1024));
   await requirePass(header || body?.t, env);
   const p = body?.p || "";
   if (!(await readProfiles(env)).some((x) => x.id === p)) throw httpError(400, "Unknown profile");
@@ -695,6 +708,8 @@ async function stateRoute(request, url, env, cors) {
   const changed = mergeInto(state.items, items, now) | mergeInto(state.list, list, now);
   if (changed) {
     prune(state.items, now);
+    prune(state.list, now, MAX_LIST_ITEMS);
+    if (JSON.stringify(state).length > MAX_STATE_BYTES) throw httpError(413, "Too much saved for this profile");
     try {
       await env.TOKENS.put(`state:${p}`, JSON.stringify(state));
     } catch (error) {

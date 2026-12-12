@@ -114,7 +114,9 @@ const Progress = {
     this.write("state", state);
     const pending = this.read("pending") || {};
     for (const key of Object.keys(pending)) {
-      if (remote.items[key] && remote.items[key].at >= pending[key].at) delete pending[key];
+      const have = remote.items[key];
+      const same = have && ["s", "d"].every((f) => have[f] === Math.round(pending[key][f])) && !!have.done === !!pending[key].done && !!have.hidden === !!pending[key].hidden;
+      if (have && (have.at >= pending[key].at || same)) delete pending[key];
     }
     this.write("pending", pending);
   },
