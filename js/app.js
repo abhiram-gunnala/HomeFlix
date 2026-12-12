@@ -179,6 +179,20 @@ function renderTile(video, row) {
   return tile;
 }
 
+// Close any open ⋯ menu (only one is open at a time).
+function closeMenus() {
+  for (const menu of document.querySelectorAll(".cw-menu:not([hidden])")) {
+    menu.hidden = true;
+    menu.parentElement.querySelector(".cw-more")?.setAttribute("aria-expanded", "false");
+  }
+}
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest(".cw-menu, .cw-more")) closeMenus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenus();
+});
+
 // A wide Continue watching card with a ⋯ menu.
 function renderContinueCard(video) {
   const card = document.createElement("div");
@@ -238,8 +252,10 @@ function renderContinueCard(video) {
     })
   );
   more.addEventListener("click", () => {
-    menu.hidden = !menu.hidden;
-    more.setAttribute("aria-expanded", String(!menu.hidden));
+    const opening = menu.hidden;
+    closeMenus();
+    menu.hidden = !opening;
+    more.setAttribute("aria-expanded", String(opening));
   });
 
   info.append(text, more);
