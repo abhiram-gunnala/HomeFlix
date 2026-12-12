@@ -79,5 +79,5 @@ In `js/config.js`, set `workerUrl` to HELPER. Then commit and push.
   Make a new secret (step 3.2), save it with `npx wrangler secret put MS_CLIENT_SECRET`, then open the setup link again
   with `&reconnect=yes`.
 - **Security:** the helper only plays videos inside the Media folder, asks Microsoft for read-only access to your own
-  files (`Files.Read`), and limits wrong PINs (8 per address per 15 minutes, 30 per hour across everyone).
+  files (`Files.Read`), and limits wrong PINs (8 per address per 15 minutes, 30 per hour across everyone; after that, new devices wait an hour, but devices already unlocked keep working).
 - **See what the helper is doing:** `npx wrangler tail`.
