@@ -65,13 +65,13 @@ const Api = {
   },
 
   // A JSON call to the helper with the pass. Errors carry .status (401 = PIN needed).
-  async call(path, { method = "GET", body } = {}) {
+  async call(path, { method = "GET", body, timeout = 10000 } = {}) {
     const response = await fetchWithTimeout(`${this.base()}${path}`, {
       method,
       headers: { Authorization: `Bearer ${this.pass}`, ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       keepalive: method === "POST",
-    }, 10000);
+    }, timeout);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(data.error || `Helper error ${response.status}`);
@@ -82,7 +82,7 @@ const Api = {
   },
 
   // "Who's watching?" names, and each person's saved places.
-  profiles() { return this.call("/api/profiles"); },
+  profiles() { return this.call("/api/profiles", { timeout: 5000 }); }, // short: the first open waits for it
   saveProfiles(profiles) { return this.call("/api/profiles", { method: "POST", body: { profiles } }); },
   loadState(profile) { return this.call(`/api/state?p=${encodeURIComponent(profile)}`); },
   saveState(body) { return this.call("/api/state", { method: "POST", body }); },
