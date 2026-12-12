@@ -71,7 +71,8 @@ function renderCard(video, row) {
   const art = document.createElement("div");
   art.className = "card-art";
   if (video.thumbnail) {
-    art.style.backgroundImage = `url("${video.thumbnail}")`;
+    // The gradient underneath shows if the thumbnail link has expired.
+    art.style.backgroundImage = `url("${video.thumbnail}"), ${gradientFor(video.title)}`;
     art.classList.add("has-thumb");
   } else {
     art.style.background = gradientFor(video.title);
@@ -482,8 +483,15 @@ async function start() {
       return start();
     }
     if (!cached) showRetry("Something went wrong", "Couldn't load your videos", error.message);
-    else showToast("Offline? Showing your videos from last time.");
+    else showToast(updateProblem(error));
   }
+}
+
+// A short, honest message for why the list couldn't be updated.
+function updateProblem(error) {
+  if (!navigator.onLine) return "You're offline. Showing your videos from last time.";
+  if (error instanceof TypeError) return "Couldn't reach the helper. Showing your videos from last time.";
+  return `Couldn't update: ${error.message}. Showing your videos from last time.`;
 }
 
 // The ↻ button: look for newly added videos.
@@ -496,7 +504,14 @@ $("refresh").addEventListener("click", async () => {
     if (changed) showLibrary(data, { refreshHero: false });
     showToast(changed ? "Updated with your latest videos." : "Everything is up to date.");
   } catch (error) {
-    showToast("Couldn't refresh. Check your connection.");
+    if (error.status === 401) {
+      Api.forget();
+      localStorage.removeItem("library");
+      await askForPin("Please enter the PIN again.");
+      start();
+    } else {
+      showToast(updateProblem(error));
+    }
   } finally {
     button.classList.remove("spinning");
   }

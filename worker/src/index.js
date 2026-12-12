@@ -73,8 +73,16 @@ async function status(env) {
   ];
   if (env.TOKENS?.get) {
     checks.push(["OneDrive connected (setup link done)", Boolean(await env.TOKENS.get("refresh_token"))]);
+    // Live test: really talk to Microsoft and look for the Media folder.
+    const folder = env.MEDIA_FOLDER || "Media";
+    try {
+      const media = await graphGet(`/me/drive/root:/${encodeURIComponent(folder)}?$select=id`, env);
+      checks.push([`Can read the "${folder}" folder`, Boolean(media), media ? "" : "folder not found"]);
+    } catch (error) {
+      checks.push([`Can read the "${folder}" folder`, false, error.message]);
+    }
   }
-  const lines = checks.map(([name, ok]) => `${ok ? "✅" : "❌"} ${name}`).join("\n");
+  const lines = checks.map(([name, ok, why]) => `${ok ? "✅" : "❌"} ${name}${!ok && why ? ` (${why})` : ""}`).join("\n");
   return page(`Helper status\n\n${lines}`);
 }
 
@@ -263,6 +271,7 @@ async function listChildren(driveId, itemId, env) {
   let next = `/drives/${driveId}/items/${itemId}/children?$top=200&$expand=thumbnails`;
   while (next) {
     const page = await graphGet(next, env);
+    if (!page) break; // folder vanished while reading
     items.push(...page.value);
     next = page["@odata.nextLink"];
   }
