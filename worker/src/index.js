@@ -341,6 +341,7 @@ function toVideo(file, driveId) {
     ext: (file.name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase(),
     duration: file.video?.duration ? Math.round(file.video.duration / 1000) : null, // seconds
     added: file.createdDateTime || null,
+    fourCC: file.video?.fourCC || null, // e.g. "hev1" HEVC that iPhone can't play in the browser
     thumbnail: file.thumbnails?.[0]?.large?.url ?? null,
   };
 }

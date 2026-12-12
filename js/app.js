@@ -33,6 +33,33 @@ const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfo
 // File types Safari on iPhone/iPad can't play.
 const IOS_UNPLAYABLE = ["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "vob", "ts", "m2ts", "divx", "rmvb"];
 
+// Will this video need VLC on this device? (.mkv etc., or HEVC stored as "hev1",
+// which Safari can't play; "hvc1" HEVC is fine.)
+function needsVlc(video) {
+  return IS_IOS && (IOS_UNPLAYABLE.includes(video.ext) || /^hev1$/i.test(video.fourCC || ""));
+}
+
+// Lock screen / Control Center: show the title and folder, and make the buttons work.
+function setMediaSession(video) {
+  if (!("mediaSession" in navigator)) return;
+  const element = $("player-video");
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: video.title,
+    album: video.folder || "",
+    artist: CONFIG.appName,
+    artwork: video.thumbnail ? [{ src: video.thumbnail, sizes: "512x288", type: "image/jpeg" }] : [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
+  });
+  const handlers = {
+    play: () => element.play(),
+    pause: () => element.pause(),
+    seekbackward: (d) => (element.currentTime = Math.max(0, element.currentTime - (d.seekOffset || 10))),
+    seekforward: (d) => (element.currentTime = Math.min(element.duration || Infinity, element.currentTime + (d.seekOffset || 10))),
+  };
+  for (const [action, handler] of Object.entries(handlers)) {
+    try { navigator.mediaSession.setActionHandler(action, handler); } catch { /* not supported here */ }
+  }
+}
+
 // The rows currently on screen (sample or real), used by the banner's Shuffle.
 let currentRows = [];
 
@@ -161,6 +188,13 @@ function renderTile(video, row) {
     badge.className = "badge-new";
     badge.textContent = "NEW";
     art.appendChild(badge);
+  }
+  if (needsVlc(video)) {
+    const vlc = document.createElement("span");
+    vlc.className = "badge-vlc";
+    vlc.textContent = "VLC";
+    vlc.title = "Plays in VLC on iPhone and iPad";
+    art.appendChild(vlc);
   }
   if (video.duration) {
     const pill = document.createElement("span");
@@ -515,18 +549,42 @@ const Player = {
     // iPhone/iPad browsers can't play these at all, so offer VLC straight away.
     this.triedDirect = false;
     this.directLink = null;
-    if (IS_IOS && IOS_UNPLAYABLE.includes(video.ext)) {
+    this.cancelUpNext();
+    $("resume-choice").hidden = true;
+    if (needsVlc(video)) {
       Api.directUrl(video)
         .then((link) => this.showFallback(video, link))
         .catch((error) => this.showFallback(video, null, `Couldn't load this video: ${error.message}`));
       return;
     }
 
-    // Continue where you left off (unless you were at the very end).
-    const saved = this.savedPosition(video);
+    // Started before? Ask: resume or start over. (Tapping a button also counts as the
+    // tap the iPhone needs before a video may play.)
+    const progress = this.progressOf(video);
+    if (progress > 0.02 && progress < 0.95) {
+      const saved = this.savedPosition(video);
+      element.removeAttribute("src");
+      element.hidden = true;
+      $("resume-from").textContent = `Resume from ${formatDuration(saved.seconds)}`;
+      $("resume-from").onclick = () => this.start(video, saved.seconds);
+      $("start-over").onclick = () => this.start(video, 0);
+      $("resume-choice").hidden = false;
+      setTimeout(() => $("resume-from").focus({ preventScroll: true }), 60);
+      return;
+    }
+    return this.start(video, 0);
+  },
+
+  // Load the video and play it from "startAt" seconds.
+  async start(video, startAt) {
+    if (this.current !== video) return;
+    const element = $("player-video");
+    $("resume-choice").hidden = true;
+    element.hidden = false;
     element.onloadedmetadata = () => {
-      if (saved && saved.seconds < element.duration - 10) element.currentTime = saved.seconds;
+      if (startAt > 0 && startAt < element.duration - 10) element.currentTime = startAt;
     };
+    setMediaSession(video);
     // Phones: play full screen. On iPhone, a video without "playsinline" opens in the
     // built-in full-screen player by itself when play() starts (calling
     // webkitEnterFullscreen before the video has loaded throws an error on iOS).
@@ -615,6 +673,43 @@ const Player = {
     $("player-fallback").hidden = false;
   },
 
+  // A video finished: offer the next one in the same folder, or go back to the list.
+  finished() {
+    this.save();
+    const video = this.current;
+    const row = currentRows.find((r) => r.name === video?.folder);
+    const index = row ? row.videos.findIndex((v) => v.id === video.id) : -1;
+    const next = index >= 0 ? row.videos[index + 1] : null;
+    if (!next) return this.close();
+
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    $("player-video").hidden = true;
+    $("upnext-title").textContent = next.title;
+    $("upnext").hidden = false;
+    let seconds = 5;
+    const tick = () => ($("upnext-count").textContent = `Starting in ${seconds}…`);
+    tick();
+    this.upNext = setInterval(() => {
+      seconds -= 1;
+      if (seconds > 0) return tick();
+      this.playNext(next);
+    }, 1000);
+    $("upnext-play").onclick = () => this.playNext(next);
+    $("upnext-cancel").onclick = () => this.close();
+    setTimeout(() => $("upnext-play").focus({ preventScroll: true }), 60);
+  },
+
+  playNext(next) {
+    this.cancelUpNext();
+    this.open(next);
+  },
+
+  cancelUpNext() {
+    clearInterval(this.upNext);
+    this.upNext = null;
+    $("upnext").hidden = true;
+  },
+
   save() {
     const element = $("player-video");
     if (!this.current || !element.duration) return;
@@ -625,6 +720,8 @@ const Player = {
   },
 
   close() {
+    this.cancelUpNext();
+    $("resume-choice").hidden = true;
     // Leave full screen first, so the screen underneath (e.g. the PIN box) can be tapped.
     const video = $("player-video");
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -651,12 +748,15 @@ const Player = {
 };
 
 // Leaving full screen on a phone takes you back to the list.
-$("player-video").addEventListener("webkitendfullscreen", () => Player.close()); // iPhone
+// (not while "Up next" is counting down after a video finished)
+$("player-video").addEventListener("webkitendfullscreen", () => {
+  if (!Player.upNext && !$("player-video").ended) Player.close();
+}); // iPhone
 document.addEventListener("fullscreenchange", () => {
-  if (!document.fullscreenElement && Player.current && window.matchMedia("(max-width: 600px)").matches) Player.close();
+  if (!document.fullscreenElement && Player.current && !Player.upNext && !$("player-video").ended && window.matchMedia("(max-width: 600px)").matches) Player.close();
 });
 // Finished a video: save it as watched and go back to the list.
-$("player-video").addEventListener("ended", () => Player.close());
+$("player-video").addEventListener("ended", () => Player.finished());
 
 $("player-close").addEventListener("click", () => Player.close());
 

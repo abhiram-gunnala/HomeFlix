@@ -303,6 +303,7 @@ button { font: inherit; }
 /* Badges on pictures */
 .badge-dur { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: 5px; background: #000b; color: #fff; font-size: 11px; font-weight: 600; }
 .badge-new { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.5px; }
+.badge-vlc { position: absolute; right: 6px; top: 6px; padding: 2px 6px; border-radius: 4px; background: #ff8a00; color: #000; font-size: 10px; font-weight: 800; letter-spacing: 0.5px; }
 .badge-watched { position: absolute; left: 6px; top: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #000b; color: #fff; }
 .badge-watched .svg-icon { width: 13px; height: 13px; stroke-width: 3; }
 .tile .bar { z-index: 1; }
@@ -569,6 +570,24 @@ button { font: inherit; }
 .player-close { display: grid; place-items: center; }
 .player-cast { margin-left: auto; flex: 0 0 auto; }
 .player-title { flex: 1; min-width: 0; }
+
+/* Resume / Up next panels inside the player */
+.player-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  width: min(360px, 100%);
+  margin: 0 auto;
+  padding: 24px;
+  text-align: center;
+}
+.player-panel .btn { justify-content: center; padding: 14px; font-size: 1.05rem; }
+.upnext-label { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+.upnext-title { margin: 0; font-size: 1.3rem; font-weight: 700; }
+.upnext-count { margin: 0 0 8px; color: var(--muted); }
 
 /* "Play on TV" options */
 .cast-sheet {
