@@ -8,6 +8,21 @@ const SAMPLE_ROWS = [
   { name: "Courses",     videos: ["Lesson 1: Basics", "Lesson 2: Layout", "Lesson 3: JavaScript"] },
 ].map((row) => ({ ...row, videos: row.videos.map((title) => ({ title, sample: true })) }));
 
+// Small line icons (drawn here, so they look the same on every device).
+const ICONS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  folders: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  cast: '<path d="M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6"/><circle cx="3.5" cy="20.5" r=".5" fill="currentColor"/>',
+};
+function icon(name) {
+  return `<svg class="svg-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
+}
+
 // Shortcut so we don't type document.getElementById everywhere.
 const $ = (id) => document.getElementById(id);
 
@@ -20,6 +35,8 @@ const IOS_UNPLAYABLE = ["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "vob", "ts", 
 let currentRows = [];
 
 $("app-name").textContent = CONFIG.appName;
+// Fill in the icons marked data-icon="..." in index.html.
+for (const el of document.querySelectorAll("[data-icon]")) el.innerHTML = icon(el.dataset.icon);
 $("nav-logo").textContent = CONFIG.appName;
 document.title = CONFIG.appName;
 
@@ -79,13 +96,13 @@ function renderCard(video, row) {
     art.style.background = gradientFor(video.title);
     const icon = document.createElement("span");
     icon.className = "card-icon";
-    icon.textContent = iconFor(row.name);
+    icon.textContent = iconFor(video.folder || row.name);
     art.appendChild(icon);
   }
 
   const playIcon = document.createElement("span");
   playIcon.className = "card-play";
-  playIcon.textContent = "▶";
+  playIcon.innerHTML = icon("play");
   art.appendChild(playIcon);
 
   // Thin red bar showing how far you've watched.
@@ -101,8 +118,34 @@ function renderCard(video, row) {
   label.className = "card-title";
   label.textContent = video.title;
 
-  card.append(art, label);
-  card.addEventListener("click", () => Player.open(video));
+  const meta = document.createElement("span");
+  meta.className = "card-meta";
+  const saved = Player.savedPosition(video);
+  const left = saved?.duration ? Math.max(1, Math.round((saved.duration - saved.seconds) / 60)) : null;
+  meta.textContent = [left ? `${left} min left` : "", video.folder || ""].filter(Boolean).join(" · ");
+
+  card.append(art, label, meta);
+  card.addEventListener("click", () => Player.open(video, card));
+
+  // Continue watching: a small × to take it off the list.
+  if (row.removable) {
+    const remove = document.createElement("span");
+    remove.className = "card-remove";
+    remove.setAttribute("role", "button");
+    remove.setAttribute("tabindex", "0");
+    remove.setAttribute("aria-label", `Remove ${video.title} from Continue watching`);
+    remove.innerHTML = icon("close");
+    const doRemove = (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+      localStorage.removeItem(`pos:${video.id}`);
+      showRows(currentRows);
+      showToast("Removed from Continue watching.");
+    };
+    remove.addEventListener("click", doRemove);
+    remove.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") doRemove(event); });
+    art.appendChild(remove);
+  }
   return card;
 }
 
@@ -113,7 +156,7 @@ function renderRow(row) {
 
   const heading = document.createElement("h2");
   const name = document.createElement("span");
-  name.textContent = `${iconFor(row.name)} ${row.name}`;
+  name.textContent = row.name;
   const count = document.createElement("small");
   count.textContent = `${row.videos.length} video${row.videos.length === 1 ? "" : "s"}`;
   heading.append(name, " ", count);
@@ -188,8 +231,11 @@ function renderTile(video, row) {
   const label = document.createElement("span");
   label.className = "tile-title";
   label.textContent = video.title;
-  tile.append(art, label);
-  tile.addEventListener("click", () => Player.open(video));
+  const meta = document.createElement("span");
+  meta.className = "tile-meta";
+  meta.textContent = video.folder || row?.name || "";
+  tile.append(art, label, meta);
+  tile.addEventListener("click", () => Player.open(video, tile));
   return tile;
 }
 
@@ -213,8 +259,7 @@ function renderStories(rows) {
     ...items.map(({ name, value, row }) => {
       const button = document.createElement("button");
       button.className = "story";
-      button.setAttribute("role", "tab");
-      button.setAttribute("aria-selected", String(currentFolder === value));
+      button.setAttribute("aria-pressed", String(currentFolder === value));
       const ring = document.createElement("span");
       ring.className = "story-ring";
       const pic = document.createElement("span");
@@ -260,7 +305,7 @@ function drawHome() {
 
   const started = currentFolder ? [] : continueWatching(rows);
   if (started.length) {
-    const strip = renderRow({ name: "Continue watching", videos: started });
+    const strip = renderRow({ name: "Continue watching", videos: started, removable: true });
     $("continue").replaceChildren(strip);
   } else {
     $("continue").replaceChildren();
@@ -271,7 +316,7 @@ function drawHome() {
     ...shown.map((row) => {
       const section = document.createElement("section");
       section.className = "grid-section";
-      section.append(sectionHeading(`${iconFor(row.name)} ${row.name}`, row.videos.length), renderGrid(row.videos, row));
+      section.append(sectionHeading(row.name, row.videos.length), renderGrid(row.videos, row));
       return section;
     })
   );
@@ -328,6 +373,8 @@ function showView(view) {
   currentView = view;
   for (const tab of document.querySelectorAll(".nav-tab[data-view]")) {
     tab.classList.toggle("active", tab.dataset.view === view);
+    if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
   }
   for (const name of ["home", "search", "folders"]) $(`view-${name}`).hidden = name !== view;
   if (view === "home") drawHome();
@@ -350,6 +397,7 @@ $("search").addEventListener("input", drawSearch);
 
 function showRows(rows) {
   currentRows = rows;
+  for (const row of rows) for (const video of row.videos) video.folder = row.name;
   if (currentFolder && !rows.some((row) => row.name === currentFolder)) currentFolder = null;
   if (rows.length) $("hero").hidden = true;
   $("search").disabled = rows.length === 0;
@@ -402,7 +450,8 @@ const Player = {
     return saved ? saved.seconds / saved.duration : 0;
   },
 
-  async open(video) {
+  async open(video, opener) {
+    if (opener) this.opener = opener;
     if (video.sample) {
       showToast("This is sample data. Your own videos appear once the helper is set up.");
       return;
@@ -410,6 +459,8 @@ const Player = {
     const element = $("player-video");
     this.current = video;
     $("player-title").textContent = video.title;
+    $("cast-sheet").hidden = true;
+    setTimeout(() => $("player-close").focus({ preventScroll: true }), 50);
     $("player").hidden = false;
     $("player-fallback").hidden = true;
     element.hidden = false;
@@ -541,6 +592,9 @@ const Player = {
     $("player").hidden = true;
     document.body.classList.remove("no-scroll");
     this.current = null;
+    $("cast-sheet").hidden = true;
+    // Put the keyboard focus back on the video you opened.
+    if (this.opener?.isConnected) this.opener.focus({ preventScroll: true });
     // Refresh progress bars, Continue watching and the banner (unless showing sample data).
     if (currentRows.length) showRows(currentRows);
   },
@@ -555,6 +609,41 @@ document.addEventListener("fullscreenchange", () => {
 $("player-video").addEventListener("ended", () => Player.close());
 
 $("player-close").addEventListener("click", () => Player.close());
+
+// ---------- Cast to the TV ----------
+// iPhone/iPad: Safari can't talk to Chromecast, so we offer VLC (which can cast) and AirPlay.
+// Chrome on a computer: its own Cast picker works with Chromecast directly.
+$("player-cast").addEventListener("click", async () => {
+  const element = $("player-video");
+  const video = Player.current;
+  if (!video) return;
+  if (!IS_IOS && element.remote?.prompt) {
+    try {
+      await element.remote.prompt();
+      return;
+    } catch (error) {
+      if (error.name === "NotAllowedError") return; // you closed the picker
+      // Not supported here: fall through to the options below.
+    }
+  }
+  const sheet = $("cast-sheet");
+  sheet.hidden = !sheet.hidden;
+  if (sheet.hidden) return;
+  $("cast-airplay").hidden = !element.webkitShowPlaybackTargetPicker;
+  const vlc = $("cast-vlc");
+  vlc.removeAttribute("href");
+  vlc.textContent = "Getting the link…";
+  try {
+    const link = await Api.directUrl(video);
+    vlc.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}`;
+    vlc.textContent = "Chromecast: open in VLC";
+    element.pause();
+  } catch (error) {
+    vlc.textContent = `Couldn't get the link: ${error.message}`;
+  }
+});
+$("cast-airplay").addEventListener("click", () => $("player-video").webkitShowPlaybackTargetPicker?.());
+$("cast-close").addEventListener("click", () => ($("cast-sheet").hidden = true));
 $("player-video").addEventListener("error", () => {
   if (Player.current && $("player-video").getAttribute("src")) Player.handleError(Player.current);
 });
@@ -596,8 +685,9 @@ function askForPin(message = "") {
         $("pin").hidden = true;
         resolve();
       } catch (error) {
-        $("pin-error").textContent = error.message;
-        input.value = "";
+        const network = error instanceof TypeError;
+        $("pin-error").textContent = network ? "Couldn't reach the helper. Check your connection and try again." : error.message;
+        if (!network) input.value = ""; // only clear a wrong PIN
         input.focus();
       } finally {
         button.disabled = false;
@@ -624,7 +714,10 @@ function showLibrary(data, { refreshHero = true } = {}) {
   } else if (data.rows.length === 0) {
     showRetry("Almost there", "No videos yet", `Put some videos in "${data.folder}" (or in subfolders) and they'll show up here.`);
   } else {
-    showRows(data.rows);
+    // Videos lying directly in Media: call them "Other videos" and show them last.
+    const loose = data.rows.filter((row) => row.name === data.folder);
+    const rest = data.rows.filter((row) => row.name !== data.folder);
+    showRows([...rest, ...loose.map((row) => ({ ...row, name: "Other videos" }))]);
   }
 }
 

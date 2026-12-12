@@ -68,8 +68,10 @@ button { font: inherit; }
 
 .icon-btn {
   margin-left: auto;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
   border: none;
   border-radius: 50%;
   background: none;
@@ -109,7 +111,9 @@ button { font: inherit; }
   color: var(--muted);
   cursor: pointer;
 }
-.nav-icon { font-size: 1.5rem; line-height: 1; }
+.nav-icon { display: grid; place-items: center; line-height: 1; }
+.svg-icon { display: block; width: 24px; height: 24px; }
+.nav-tab:active, .story:active, .icon-btn:active, .folder-item:active { transform: scale(0.94); opacity: 0.8; }
 .nav-label { font-size: 0.7rem; }
 .nav-tab.active { color: var(--text); }
 .nav-tab.active .nav-icon { transform: scale(1.1); }
@@ -167,7 +171,7 @@ button { font: inherit; }
   border-radius: 50%;
   background: var(--line);
 }
-.story[aria-selected="true"] .story-ring { background: var(--ring); }
+.story[aria-pressed="true"] .story-ring { background: var(--ring); }
 .story-pic {
   width: 100%;
   height: 100%;
@@ -185,7 +189,7 @@ button { font: inherit; }
   font-size: 0.75rem;
   text-align: center;
 }
-.story[aria-selected="true"] .story-name { font-weight: 700; }
+.story[aria-pressed="true"] .story-name { font-weight: 700; }
 
 /* ---------- Grids of videos ---------- */
 .grid-section { margin-bottom: 24px; }
@@ -200,22 +204,27 @@ button { font: inherit; }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px 10px;
 }
 .tile {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
   padding: 0;
   border: none;
-  background: var(--surface);
-  color: #fff;
+  background: none;
+  color: var(--text);
   cursor: pointer;
-  overflow: hidden;
   text-align: left;
 }
 .tile-art {
   position: relative;
-  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 8px;
+  aspect-ratio: 16 / 9; /* same shape as OneDrive thumbnails, nothing cut off */
   display: grid;
   place-items: center;
   background-size: cover;
@@ -223,13 +232,10 @@ button { font: inherit; }
   transition: transform 0.25s, filter 0.25s;
 }
 .tile-icon { font-size: 2rem; opacity: 0.85; }
-/* Title on a dark fade at the bottom of the tile */
+/* Title and folder under the picture */
 .tile-title {
-  position: absolute;
-  inset: auto 0 0 0;
-  padding: 24px 8px 8px;
-  background: linear-gradient(#0000, #000c);
-  font-size: 0.78rem;
+  margin-top: 6px;
+  font-size: 0.88rem;
   font-weight: 600;
   line-height: 1.25;
   display: -webkit-box;
@@ -237,11 +243,13 @@ button { font: inherit; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.tile-meta, .card-meta { color: var(--muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-meta { display: block; margin-top: 2px; }
 .tile .card-progress { z-index: 1; }
 .tile:hover .tile-art { transform: scale(1.04); filter: brightness(0.85); }
 .tile:active .tile-art { transform: scale(0.97); }
 .tile:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-.tile.skeleton { aspect-ratio: 4 / 5; cursor: default; }
+.tile.skeleton { aspect-ratio: 16 / 9; border-radius: 8px; cursor: default; }
 
 /* ---------- Search ---------- */
 .search {
@@ -396,6 +404,24 @@ button { font: inherit; }
   transition: opacity 0.2s, transform 0.2s;
 }
 
+.card-play .svg-icon { width: 22px; height: 22px; }
+/* × on Continue watching cards */
+.card-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #000a;
+  color: #fff;
+}
+.card-remove .svg-icon { width: 16px; height: 16px; }
+.card-remove:hover { background: #000e; }
+
 .card-title {
   display: block;
   margin-top: 8px;
@@ -478,6 +504,27 @@ button { font: inherit; }
   cursor: pointer;
 }
 .player-close:hover { background: #ffffff45; }
+.player-close { display: grid; place-items: center; }
+.player-cast { margin-left: auto; flex: 0 0 auto; }
+.player-title { flex: 1; min-width: 0; }
+
+/* "Play on TV" options */
+.cast-sheet {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+  border-radius: 18px 18px 0 0;
+  background: #1a1a1a;
+  box-shadow: 0 -8px 30px #000a;
+}
+.cast-sheet .btn { justify-content: center; text-decoration: none; padding: 14px; }
+.cast-sheet a.btn:not([href]) { opacity: 0.6; }
+.cast-title { margin: 0 0 4px; font-weight: 700; font-size: 1.1rem; }
+.cast-note { margin: 0 0 6px; color: var(--muted); font-size: 0.85rem; }
 .player-title { font-weight: 600; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Stop the page behind the player from scrolling */
@@ -579,9 +626,8 @@ body.no-scroll { overflow: hidden; }
   .nav-tab { flex: 0 0 auto; height: 56px; border-radius: 12px; }
   .nav-tab:hover { background: #ffffff10; color: var(--text); }
   .main { margin-left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w) - min(980px, 100vw - var(--sidebar-w))) / 2); margin-right: 0; padding-top: 24px; }
-  .grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .tile { border-radius: 6px; }
-  .tile-title { font-size: 0.85rem; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 16px; }
+  .tile-title { font-size: 0.95rem; }
   .story { width: 88px; }
   .story-ring { width: 84px; height: 84px; }
   .toast { bottom: 24px; }
@@ -595,7 +641,6 @@ body.no-scroll { overflow: hidden; }
   .nav-tab { flex-direction: row; justify-content: flex-start; gap: 16px; padding: 0 14px; }
   .nav-label { font-size: 1rem; }
   .nav-tab.active .nav-label { font-weight: 700; }
-  .grid { grid-template-columns: repeat(5, 1fr); }
 }
 
 /* ---------- Touch screens: no hover effects ---------- */
@@ -617,13 +662,19 @@ body.no-scroll { overflow: hidden; }
   .topbar { display: none; }
   .nav .nav-refresh { display: flex; }
   .nav-tab { height: 40px; flex-direction: row; gap: 8px; }
-  .nav-icon { font-size: 1.2rem; }
+  .nav-icon .svg-icon { width: 20px; height: 20px; }
   .story { width: 56px; }
   .story-ring { width: 52px; height: 52px; padding: 2px; }
   .story-pic { border-width: 2px; font-size: 1.1rem; }
   .story-name { font-size: 0.68rem; }
   .stories { padding-top: 8px; padding-bottom: 6px; }
-  .grid { grid-template-columns: repeat(5, 1fr); }
+  .grid { grid-template-columns: repeat(3, 1fr); }
   /* Player: the title bar floats over the video so the video gets the whole screen */
   .player-bar { position: absolute; z-index: 1; inset: 0 0 auto 0; }
+}
+
+/* ---------- Less motion for people who asked for it in their phone settings ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .tile:hover .tile-art, .card:hover .card-art { transform: none; }
 }

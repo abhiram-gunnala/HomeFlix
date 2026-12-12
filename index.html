@@ -38,16 +38,16 @@
   <!-- Top bar (phones): app name and refresh -->
   <header class="topbar" id="topbar">
     <h1 id="app-name" class="logo">My Media</h1>
-    <button id="refresh" class="icon-btn" aria-label="Look for new videos" title="Look for new videos">↻</button>
+    <button id="refresh" class="icon-btn" aria-label="Look for new videos" title="Look for new videos" data-icon="refresh"></button>
   </header>
 
   <!-- Tabs: a bar at the bottom on phones, a sidebar on tablets and computers -->
   <nav class="nav" id="nav" aria-label="Main">
     <p class="nav-logo" id="nav-logo">My Media</p>
-    <button class="nav-tab active" data-view="home" aria-label="Home"><span class="nav-icon">⌂</span><span class="nav-label">Home</span></button>
-    <button class="nav-tab" data-view="search" aria-label="Search"><span class="nav-icon">⌕</span><span class="nav-label">Search</span></button>
-    <button class="nav-tab" data-view="folders" aria-label="Folders"><span class="nav-icon">▦</span><span class="nav-label">Folders</span></button>
-    <button class="nav-tab nav-refresh" id="nav-refresh" aria-label="Look for new videos"><span class="nav-icon">↻</span><span class="nav-label">Refresh</span></button>
+    <button class="nav-tab active" data-view="home" aria-label="Home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></button>
+    <button class="nav-tab" data-view="search" aria-label="Search"><span class="nav-icon" data-icon="search"></span><span class="nav-label">Search</span></button>
+    <button class="nav-tab" data-view="folders" aria-label="Folders"><span class="nav-icon" data-icon="folders"></span><span class="nav-label">Folders</span></button>
+    <button class="nav-tab nav-refresh" id="nav-refresh" aria-label="Look for new videos"><span class="nav-icon" data-icon="refresh"></span><span class="nav-label">Refresh</span></button>
   </nav>
 
   <main class="main" id="main">
@@ -61,7 +61,7 @@
 
     <!-- Home: folder circles, Continue watching, and a grid of videos -->
     <section class="view" id="view-home">
-      <div class="stories" id="stories" role="tablist" aria-label="Folders"></div>
+      <div class="stories" id="stories" role="group" aria-label="Filter by folder"></div>
       <div id="continue"></div>
       <div id="grids"></div>
     </section>
@@ -83,10 +83,19 @@
   <!-- Full-screen video player, hidden until you pick a video -->
   <div id="player" class="player" hidden>
     <div class="player-bar">
-      <button id="player-close" class="player-close" aria-label="Close player">←</button>
+      <button id="player-close" class="player-close" aria-label="Close player" data-icon="back"></button>
       <span id="player-title" class="player-title"></span>
+      <button id="player-cast" class="player-close player-cast" aria-label="Play on TV" title="Play on TV" data-icon="cast"></button>
     </div>
     <video id="player-video" controls playsinline preload="metadata"></video>
+    <!-- Play on TV: options for iPhone/iPad (Safari can't reach Chromecast itself) -->
+    <div id="cast-sheet" class="cast-sheet" hidden>
+      <p class="cast-title">Play on TV</p>
+      <a id="cast-vlc" class="btn btn-play">Chromecast: open in VLC</a>
+      <p class="cast-note">VLC (free) opens this video; tap its cast button and pick your Chromecast.</p>
+      <button id="cast-airplay" class="btn btn-ghost" type="button">AirPlay (Apple TV / AirPlay TVs)</button>
+      <button id="cast-close" class="btn btn-ghost" type="button">Cancel</button>
+    </div>
     <!-- Shown when the browser can't play the file (for example .mkv on iPhone) -->
     <div id="player-fallback" class="player-fallback" hidden>
       <p id="player-fallback-text"></p>
@@ -99,9 +108,9 @@
   <div id="pin" class="pin" hidden>
     <form id="pin-form" class="pin-box" autocomplete="off">
       <div class="pin-logo" aria-hidden="true">▶</div>
-      <h2>Enter PIN</h2>
-      <input id="pin-input" class="pin-input" type="password" inputmode="numeric"
-             autocomplete="one-time-code" maxlength="12" aria-label="PIN" required>
+      <h2 id="pin-heading">Enter PIN</h2>
+      <input id="pin-input" aria-labelledby="pin-heading" class="pin-input" type="password" inputmode="numeric"
+             autocomplete="one-time-code" maxlength="12" required>
       <p id="pin-error" class="pin-error" role="alert"></p>
       <button class="btn btn-play" type="submit">Unlock</button>
     </form>
