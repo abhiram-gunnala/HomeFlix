@@ -84,6 +84,7 @@ function renderCard(video, row) {
   const card = document.createElement("button");
   card.className = "card";
   card.dataset.title = video.title.toLowerCase(); // used by search
+  if (video.id) card.dataset.id = video.id;
   card.setAttribute("aria-label", `Play ${video.title}`);
 
   const art = document.createElement("div");
@@ -209,6 +210,7 @@ let currentFolder = null; // null = all folders
 function renderTile(video, row) {
   const tile = document.createElement("button");
   tile.className = "tile";
+  if (video.id) tile.dataset.id = video.id;
   tile.setAttribute("aria-label", `Play ${video.title}`);
   const art = document.createElement("div");
   art.className = "tile-art";
@@ -593,10 +595,14 @@ const Player = {
     document.body.classList.remove("no-scroll");
     this.current = null;
     $("cast-sheet").hidden = true;
-    // Put the keyboard focus back on the video you opened.
-    if (this.opener?.isConnected) this.opener.focus({ preventScroll: true });
     // Refresh progress bars, Continue watching and the banner (unless showing sample data).
     if (currentRows.length) showRows(currentRows);
+    // Put the keyboard focus back on the video you opened. The list was just
+    // redrawn, so find that video again by its id.
+    const id = this.opener?.dataset.id;
+    const target = this.opener?.isConnected ? this.opener
+      : id && [...document.querySelectorAll(".tile[data-id], .card[data-id]")].find((el) => el.dataset.id === id && el.offsetParent);
+    target?.focus({ preventScroll: true });
   },
 };
 
