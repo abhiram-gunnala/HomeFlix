@@ -395,16 +395,20 @@ async function mediaVideo(drive, id, env) {
 }
 
 async function insideMedia(item, env) {
-  const folder = (env.MEDIA_FOLDER || "Media").toLowerCase();
+  const name = env.MEDIA_FOLDER || "Media";
+  const media = await graphGet(`/me/drive/root:/${encodeURIComponent(name)}?$select=id,parentReference`, env);
+  if (!media) return false;
+  // Must be in YOUR drive (not a shared folder that also has a "Media" folder).
+  const mediaDrive = media.parentReference?.driveId;
+  if (mediaDrive && item.parentReference?.driveId !== mediaDrive) return false;
   const path = item.parentReference?.path;
   if (path) {
     // Looks like "/drive/root:/Media/Movies" or "/drives/<id>/root:/Media"
+    const folder = name.toLowerCase();
     const inside = decodeURIComponent(path).toLowerCase().split("root:")[1] ?? "";
     return inside === `/${folder}` || inside.startsWith(`/${folder}/`);
   }
   // No path given: walk up the parent folders (at most 5) looking for Media.
-  const media = await graphGet(`/me/drive/root:/${encodeURIComponent(env.MEDIA_FOLDER || "Media")}?$select=id`, env);
-  if (!media) return false;
   let parent = item.parentReference;
   for (let hop = 0; parent?.id && hop < 5; hop++) {
     if (parent.id === media.id) return true;
