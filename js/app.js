@@ -1349,7 +1349,40 @@ async function refreshNow(button) {
     button.classList.remove("spinning");
   }
 }
-$("refresh").addEventListener("click", () => refreshNow($("refresh")));
+// Pull to refresh: at the very top of the page, pull down and let go.
+{
+  const ptr = $("ptr");
+  let startY = null, pull = 0;
+  const reset = () => {
+    ptr.style.transform = "";
+    ptr.style.opacity = "";
+    ptr.classList.remove("ready");
+  };
+  window.addEventListener("touchstart", (e) => {
+    const blocked = !$("player").hidden || !$("pin").hidden || !$("who").hidden || $("nav").classList.contains("open");
+    startY = window.scrollY <= 0 && !blocked && e.touches.length === 1 ? e.touches[0].clientY : null;
+    pull = 0;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (startY === null || ptr.classList.contains("spinning")) return;
+    pull = Math.max(0, e.touches[0].clientY - startY);
+    if (window.scrollY > 0) pull = 0;
+    const shown = Math.min(pull, 110) * 0.6;
+    ptr.style.transform = `translate(-50%, ${shown}px) rotate(${pull * 2}deg)`;
+    ptr.style.opacity = String(Math.min(1, pull / 70));
+    ptr.classList.toggle("ready", pull > 80);
+  }, { passive: true });
+  window.addEventListener("touchend", async () => {
+    if (startY === null) return;
+    startY = null;
+    if (pull > 80 && !ptr.classList.contains("spinning")) {
+      ptr.style.transform = "translate(-50%, 40px)";
+      ptr.style.opacity = "1";
+      await refreshNow(ptr);
+    }
+    reset();
+  });
+}
 $("nav-refresh").addEventListener("click", () => refreshNow($("nav-refresh")));
 
 start();
