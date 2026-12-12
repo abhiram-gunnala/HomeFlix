@@ -8,6 +8,9 @@ const CACHE = `app-${VERSION}`;
 // Pictures (posters, covers) are kept here across app versions, so they show instantly.
 const THUMBS = "thumbs-v1";
 const MAX_THUMBS = 800;
+// Only pictures from our own helper are cached (its address comes from js/config.js).
+importScripts(`js/config.js?v=${VERSION.slice(1)}`);
+const HELPER = new URL(CONFIG.workerUrl).origin;
 
 const APP_FILES = [
   "./",
@@ -76,7 +79,7 @@ async function trimThumbs(cache) {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET") return;
-  if (url.pathname.endsWith("/api/thumb") && url.searchParams.has("v")) {
+  if (url.origin === HELPER && url.pathname === "/api/thumb" && url.searchParams.has("v")) {
     event.respondWith(thumbFromCache(event.request, url).catch(() => fetch(event.request)));
     return;
   }

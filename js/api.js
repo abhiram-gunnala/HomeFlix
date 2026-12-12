@@ -45,6 +45,8 @@ const Api = {
 
   forget() {
     localStorage.removeItem("pass");
+    // Saved pictures go too, so a shared or lost phone keeps nothing from the library.
+    if (window.caches) caches.delete("thumbs-v1").catch(() => {});
   },
 
   // Get the rows: { folder, rows: [{ name, videos: [{ id, driveId, title, thumbnail }] }] }.
