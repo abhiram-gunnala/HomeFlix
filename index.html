@@ -34,8 +34,8 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <!-- ?v=25: change together with VERSION in sw.js, so every phone loads the same version of all files -->
-  <link rel="stylesheet" href="css/style.css?v=25">
+  <!-- ?v=26: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
 
@@ -112,12 +112,16 @@
       <button id="upnext-cancel" class="btn btn-ghost" type="button">Cancel</button>
     </div>
     <!-- Play on TV: options for iPhone/iPad (Safari can't reach Chromecast itself) -->
-    <div id="cast-sheet" class="cast-sheet" hidden>
-      <p class="cast-title">Play on TV</p>
-      <a id="cast-vlc" class="btn btn-play">Chromecast: open in VLC</a>
-      <p class="cast-note">VLC (free) opens this video; tap its cast button and pick your Chromecast.</p>
-      <button id="cast-airplay" class="btn btn-ghost" type="button">AirPlay (Apple TV / AirPlay TVs)</button>
-      <button id="cast-close" class="btn btn-ghost" type="button">Cancel</button>
+    <!-- A reusable bottom sheet: the rows are made by showSheet() in app.js, so more
+         options can be added with one line each. -->
+    <div id="cast-sheet" class="sheet" role="dialog" aria-labelledby="cast-title" hidden>
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <p id="cast-title" class="sheet-title">Play on TV</p>
+        <button id="cast-close" class="sheet-x" type="button" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div id="cast-list" class="sheet-list"></div>
+      <p class="sheet-foot">VLC is free in the App Store and can cast to Chromecast.</p>
     </div>
     <!-- Shown when the browser can't play the file (for example .mkv on iPhone) -->
     <div id="player-fallback" class="player-fallback" hidden>
@@ -143,8 +147,8 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js?v=25"></script>
-  <script src="js/api.js?v=25"></script>
-  <script src="js/app.js?v=25"></script>
+  <script src="js/config.js?v=26"></script>
+  <script src="js/api.js?v=26"></script>
+  <script src="js/app.js?v=26"></script>
 </body>
 </html>

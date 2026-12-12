@@ -19,6 +19,8 @@ const ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   more: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  airplay: '<path d="M5 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-1"/><path d="M12 15l5 6H7z" fill="currentColor"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
   cast: '<path d="M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6"/><circle cx="3.5" cy="20.5" r=".5" fill="currentColor"/>',
 };
 // A picture above the Resume / Up next buttons: the poster (tall) or video picture (wide).
@@ -862,6 +864,58 @@ $("player-close").addEventListener("click", () => Player.close());
 // ---------- Cast to the TV ----------
 // iPhone/iPad: Safari can't talk to Chromecast, so we offer VLC (which can cast) and AirPlay.
 // Chrome on a computer: its own Cast picker works with Chromecast directly.
+// Rows for a bottom sheet. Each item: { id, icon, label, hint, href?, onClick?, busy?, hidden? }.
+// Adding an option later = one more item in the list.
+function sheetItems(container, items) {
+  container.replaceChildren(
+    ...items.filter((item) => !item.hidden).map((item) => {
+      const row = document.createElement(item.href !== undefined ? "a" : "button");
+      row.className = "sheet-item";
+      if (item.id) row.id = item.id;
+      if (row.tagName === "BUTTON") row.type = "button";
+      if (item.href) row.href = item.href;
+      if (item.busy) row.setAttribute("aria-disabled", "true");
+      if (item.onClick) row.addEventListener("click", item.onClick);
+      const pic = document.createElement("span");
+      pic.className = "sheet-icon";
+      pic.innerHTML = icon(item.icon);
+      const text = document.createElement("span");
+      text.className = "sheet-text";
+      const label = document.createElement("b");
+      label.textContent = item.label;
+      const hint = document.createElement("small");
+      hint.textContent = item.hint || "";
+      text.append(label, hint);
+      const go = document.createElement("span");
+      go.className = "sheet-go";
+      go.innerHTML = item.busy ? '<i class="sheet-spin"></i>' : icon("chevron");
+      row.append(pic, text, go);
+      return row;
+    })
+  );
+}
+
+function castOptions(element, { link = null, busy = false, error = "" } = {}) {
+  return [
+    {
+      id: "cast-vlc",
+      icon: "cast",
+      label: "Chromecast",
+      hint: error || (busy ? "Getting the link…" : "Opens in VLC, then tap its cast button"),
+      href: link ? `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}` : "",
+      busy,
+    },
+    {
+      id: "cast-airplay",
+      icon: "airplay",
+      label: "AirPlay",
+      hint: "Apple TV and AirPlay TVs",
+      onClick: () => element.webkitShowPlaybackTargetPicker?.(),
+      hidden: !element.webkitShowPlaybackTargetPicker,
+    },
+  ];
+}
+
 $("player-cast").addEventListener("click", async () => {
   const element = $("player-video");
   const video = Player.current;
@@ -878,20 +932,17 @@ $("player-cast").addEventListener("click", async () => {
   const sheet = $("cast-sheet");
   sheet.hidden = !sheet.hidden;
   if (sheet.hidden) return;
-  $("cast-airplay").hidden = !element.webkitShowPlaybackTargetPicker;
-  const vlc = $("cast-vlc");
-  vlc.removeAttribute("href");
-  vlc.textContent = "Getting the link…";
+  const list = $("cast-list");
+  sheetItems(list, castOptions(element, { busy: true }));
   try {
     const link = await Api.directUrl(video);
-    vlc.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}`;
-    vlc.textContent = "Chromecast: open in VLC";
+    if (sheet.hidden || Player.current !== video) return;
+    sheetItems(list, castOptions(element, { link }));
     element.pause();
   } catch (error) {
-    vlc.textContent = `Couldn't get the link: ${error.message}`;
+    sheetItems(list, castOptions(element, { error: `Couldn't get the link: ${error.message}` }));
   }
 });
-$("cast-airplay").addEventListener("click", () => $("player-video").webkitShowPlaybackTargetPicker?.());
 $("cast-close").addEventListener("click", () => ($("cast-sheet").hidden = true));
 $("player-video").addEventListener("error", () => {
   if (Player.current && $("player-video").getAttribute("src")) Player.handleError(Player.current);
