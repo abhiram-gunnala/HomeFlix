@@ -397,31 +397,49 @@ function posterUrl(file) {
   return t?.large?.url || t?.medium?.url || null;
 }
 
-function findPosters(files) {
+// In a gallery (folder) called "From":
+//   From.png or From_cover.png (or poster/cover/folder.png) = the gallery's cover
+//   From_poster.png = poster for every video there that has no picture of its own
+//   <video name>.png, <video name>_poster.png = that video's poster
+// Names are matched ignoring upper/lower case; "_", "-", "." or a space before cover/poster all work.
+const SEP = "[\\s._-]*";
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findPosters(files, folderName = "") {
   const byName = new Map();
   let cover = null;
+  let galleryPoster = null;
+  const folder = escapeRegex(folderName.trim().toLowerCase());
+  const isCover = folder ? new RegExp(`^${folder}(${SEP}cover)?$`) : null;
+  const isGalleryPoster = folder ? new RegExp(`^${folder}${SEP}poster$`) : null;
   for (const file of files) {
     const ext = (file.name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
     if (!file.file || isVideo(file) || !POSTER_EXT.includes(ext)) continue;
     const url = posterUrl(file);
     if (!url) continue;
-    const key = baseName(file.name).replace(/[\s._-]*(poster|cover)$/, "");
-    if (FOLDER_COVER_NAMES.includes(baseName(file.name))) cover = url;
-    else byName.set(key, url);
+    const base = baseName(file.name);
+    if (FOLDER_COVER_NAMES.includes(base) || isCover?.test(base)) cover = url;
+    else if (isGalleryPoster?.test(base)) galleryPoster = url;
+    else byName.set(base.replace(new RegExp(`${SEP}(poster|cover)$`), ""), url);
   }
-  return { byName, cover };
+  return { byName, cover, galleryPoster };
 }
 
 // Videos in one folder, each with its poster if there is one.
-function videosIn(files, driveId) {
-  const { byName, cover } = findPosters(files);
+function videosIn(files, driveId, folderName) {
+  const { byName, cover, galleryPoster } = findPosters(files, folderName);
   const videos = files.filter(isVideo).map((f) => {
     const video = toVideo(f, driveId);
-    video.poster = byName.get(video.title.trim().toLowerCase()) || null;
+    const title = video.title.trim().toLowerCase();
+    const sameAsFolder = title === folderName?.trim().toLowerCase() ? cover : null;
+    video.poster = byName.get(title) || sameAsFolder || galleryPoster || null;
     return video;
   });
   if (videos.length === 1 && !videos[0].poster && cover) videos[0].poster = cover;
-  return { videos: videos.sort(byTitle), cover };
+  return { videos: videos.sort(byTitle), cover: cover || galleryPoster || null };
 }
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true });
@@ -435,13 +453,13 @@ async function loadLibrary(env) {
   const driveId = media.parentReference.driveId;
   const children = await listChildren(driveId, media.id, env);
 
-  const loose = videosIn(children, driveId).videos;
+  const loose = videosIn(children, driveId, folderName).videos;
   const folders = children.filter((item) => item.folder);
 
   const folderRows = await Promise.all(
     folders.map(async (folder) => {
       const files = await listChildren(driveId, folder.id, env);
-      const { videos, cover } = videosIn(files, driveId);
+      const { videos, cover } = videosIn(files, driveId, folder.name);
       return { name: folder.name, videos, cover };
     })
   );

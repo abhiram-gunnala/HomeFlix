@@ -3,18 +3,19 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v20";
+const VERSION = "v23"; // also update ?v= in index.html
 const CACHE = `app-${VERSION}`;
 
 const APP_FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
-  "css/style.css",
-  "js/config.js",
-  "js/api.js",
-  "js/app.js",
+  "css/style.css?v=23",
+  "js/config.js?v=23",
+  "js/api.js?v=23",
+  "js/app.js?v=23",
   "icons/logo.svg",
+  "icons/favicon-32.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/apple-touch-icon.png",
@@ -22,7 +23,8 @@ const APP_FILES = [
 
 // First install: download and save the app files.
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_FILES)));
+  // cache: "reload" = fetch fresh from the server, never the browser's old copy.
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_FILES.map((file) => new Request(file, { cache: "reload" })))));
   self.skipWaiting();
 });
 
@@ -47,8 +49,10 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
   let saving = Promise.resolve();
-  const network = fetch(event.request).then((response) => {
-    if (response.ok && !url.search) {
+  // "no-cache": always ask the server whether the file changed (don't reuse the browser's
+  // own copy), so a new version never mixes old and new files.
+  const network = fetch(url.href, { cache: "no-cache", credentials: "same-origin" }).then((response) => {
+    if (response.ok && (!url.search || /^\?v=\w+$/.test(url.search))) {
       const copy = response.clone();
       saving = caches.open(CACHE).then((cache) => cache.put(event.request, copy));
     }
@@ -58,7 +62,9 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
-      const saved = await caches.match(event.request, { ignoreSearch: true });
+      // A versioned file (?v=23) must match exactly, so old and new files never mix.
+      const versioned = /^\?v=\w+$/.test(url.search);
+      const saved = await caches.match(event.request, { ignoreSearch: !versioned });
       // Already found the connection slow a moment ago: don't wait again for each file.
       if (saved && Date.now() < slowUntil) return saved;
       const tooSlow = new Promise((resolve) => setTimeout(resolve, 3000));

@@ -11,7 +11,7 @@
   <!-- Install as an app: name, icons, and "open full screen without the browser bar" -->
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
-  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,19 +32,20 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <link rel="stylesheet" href="css/style.css">
+  <!-- ?v=23: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=23">
 </head>
 <body>
 
   <!-- Top bar (phones): app name and refresh -->
   <header class="topbar" id="topbar">
-    <h1 class="logo"><img class="logo-mark" src="icons/logo.svg" alt=""><span id="app-name">My Media</span></h1>
+    <h1 class="logo"><img class="logo-mark" src="icons/logo.svg" width="34" height="34" alt=""><span id="app-name">My Media</span></h1>
     <button id="refresh" class="icon-btn" aria-label="Look for new videos" title="Look for new videos" data-icon="refresh"></button>
   </header>
 
   <!-- Tabs: a bar at the bottom on phones, a sidebar on tablets and computers -->
   <nav class="nav" id="nav" aria-label="Main">
-    <img class="nav-mark" src="icons/logo.svg" alt="">
+    <img class="nav-mark" src="icons/logo.svg" width="40" height="40" alt="" hidden>
     <p class="nav-logo" id="nav-logo">My Media</p>
     <button class="nav-tab active" data-view="home" aria-label="Home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></button>
     <button class="nav-tab" data-view="search" aria-label="Search"><span class="nav-icon" data-icon="search"></span><span class="nav-label">Search</span></button>
@@ -127,7 +128,7 @@
   <!-- PIN screen: shown once per device. The PIN is checked by your helper, not in this code. -->
   <div id="pin" class="pin" hidden>
     <form id="pin-form" class="pin-box" autocomplete="off">
-      <img class="pin-logo" src="icons/logo.svg" alt="" aria-hidden="true">
+      <img class="pin-logo" src="icons/logo.svg" width="80" height="80" alt="" aria-hidden="true">
       <h2 id="pin-heading">Enter PIN</h2>
       <input id="pin-input" aria-labelledby="pin-heading" class="pin-input" type="password" inputmode="numeric"
              autocomplete="one-time-code" maxlength="12" required>
@@ -140,8 +141,8 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=23"></script>
+  <script src="js/api.js?v=23"></script>
+  <script src="js/app.js?v=23"></script>
 </body>
 </html>

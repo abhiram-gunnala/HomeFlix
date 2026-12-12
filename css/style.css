@@ -730,7 +730,9 @@ body.no-scroll { overflow: hidden; }
 
 /* ---------- Tablets and computers: sidebar instead of bottom tabs ---------- */
 @media (min-width: 768px) {
-  .nav .nav-mark { display: block; }
+  /* The sidebar logo has the hidden attribute (so it never shows in the phone tab bar,
+     even without styles); here we show it on purpose. */
+  .nav .nav-mark[hidden] { display: block !important; }
   :root { --sidebar-w: 88px; --topbar-h: 0px; --tabbar-h: 0px; --pad: 24px; }
   .topbar { display: none; }
   .nav {
