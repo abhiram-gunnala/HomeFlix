@@ -11,6 +11,11 @@ const SAMPLE_ROWS = [
 // Shortcut so we don't type document.getElementById everywhere.
 const $ = (id) => document.getElementById(id);
 
+// iPhone and iPad (iPads can report themselves as a Mac with a touch screen).
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// File types Safari on iPhone/iPad can't play.
+const IOS_UNPLAYABLE = ["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "vob", "ts", "m2ts", "divx", "rmvb"];
+
 // The rows currently on screen (sample or real), used by the banner's Shuffle.
 let currentRows = [];
 
@@ -264,7 +269,15 @@ const Player = {
     this.current = video;
     $("player-title").textContent = video.title;
     $("player").hidden = false;
+    $("player-fallback").hidden = true;
+    element.hidden = false;
     document.body.classList.add("no-scroll");
+
+    // iPhone/iPad browsers can't play these at all, so offer VLC straight away.
+    if (IS_IOS && IOS_UNPLAYABLE.includes(video.ext)) {
+      this.showFallback(video);
+      return;
+    }
 
     // Continue where you left off (unless you were at the very end).
     const saved = this.savedPosition(video);
@@ -292,6 +305,31 @@ const Player = {
     // Save the position every 5 seconds while it plays.
     clearInterval(this.saveTimer);
     this.saveTimer = setInterval(() => this.save(), 5000);
+  },
+
+  // Couldn't play here: explain why and offer to open the file in VLC instead.
+  async showFallback(video) {
+    if (this.current !== video) return;
+    const element = $("player-video");
+    element.pause();
+    element.hidden = true;
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    const kind = video.ext ? `.${video.ext} files` : "this video file";
+    $("player-fallback-text").textContent = IS_IOS
+      ? `iPhone and iPad can't play ${kind} in the browser. MP4 works best.`
+      : `This browser can't play ${kind}. MP4 works best.`;
+    const vlc = $("player-vlc");
+    vlc.textContent = "Getting the link…";
+    vlc.removeAttribute("href");
+    $("player-fallback").hidden = false;
+    try {
+      const link = await Api.directUrl(video);
+      vlc.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}`;
+      vlc.textContent = "▶ Open in VLC";
+    } catch (error) {
+      vlc.textContent = "Couldn't get the link. Try again.";
+      console.error(error);
+    }
   },
 
   save() {
@@ -331,7 +369,7 @@ $("player-video").addEventListener("ended", () => Player.close());
 
 $("player-close").addEventListener("click", () => Player.close());
 $("player-video").addEventListener("error", () => {
-  if (Player.current) showToast("This video format can't play in the browser. MP4 works best.");
+  if (Player.current && $("player-video").getAttribute("src")) Player.showFallback(Player.current);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("player").hidden) Player.close();

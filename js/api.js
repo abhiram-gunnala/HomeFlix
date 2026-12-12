@@ -52,4 +52,12 @@ const Api = {
     const params = new URLSearchParams({ id: video.id, drive: video.driveId, t: this.pass });
     return `${this.base()}/api/stream?${params}`;
   },
+
+  // OneDrive's direct link to the file (valid about an hour), for other apps like VLC.
+  async directUrl(video) {
+    const response = await fetch(`${this.streamUrl(video)}&format=json`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.url) throw new Error(data.error || "Couldn't get the video link");
+    return data.url;
+  },
 };

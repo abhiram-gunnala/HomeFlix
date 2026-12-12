@@ -9,6 +9,9 @@ name = "homeflix"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Keep settings added in the Cloudflare dashboard (e.g. PIN) when a new version is deployed.
+keep_vars = true
+
 # Small free key-value storage. It keeps your Microsoft login token between requests.
 # The id is the "TOKENS" namespace in your Cloudflare account (not a secret).
 [[kv_namespaces]]
