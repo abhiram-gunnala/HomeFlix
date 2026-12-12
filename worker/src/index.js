@@ -292,13 +292,22 @@ async function requestTokens(env, body) {
   }
   const access = { token: data.access_token, expires: Date.now() + data.expires_in * 1000 };
   memoryToken = access; // also kept in memory, so OneDrive works even if storage writes fail
-  // Storage has a daily write limit. If it's used up, keep going with what we have:
+  // Storage has a daily write limit. If it's used up during a normal refresh, keep going:
   // Microsoft's previous refresh token stays valid, so nothing breaks.
+  // During /setup there is no previous token, so a failed save must be reported.
+  const firstConnect = body.grant_type === "authorization_code";
+  if (data.refresh_token) {
+    try {
+      await env.TOKENS.put("refresh_token", data.refresh_token);
+    } catch (error) {
+      console.error("Couldn't save refresh token", error);
+      if (firstConnect) throw httpError(503, "Couldn't save the connection. Try /setup again later.");
+    }
+  }
   try {
-    if (data.refresh_token) await env.TOKENS.put("refresh_token", data.refresh_token);
     await env.TOKENS.put("access_token", JSON.stringify(access), { expirationTtl: data.expires_in });
   } catch (error) {
-    console.error("Couldn't save tokens", error);
+    console.error("Couldn't save access token", error);
   }
   return access.token;
 }
