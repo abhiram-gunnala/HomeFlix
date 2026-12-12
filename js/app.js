@@ -709,6 +709,7 @@ const Player = {
       return;
     }
     const element = $("player-video");
+    if (this.current && this.current !== video) element.pause(); // never let the old video keep playing
     this.current = video;
     $("player-title").textContent = video.title;
     $("cast-sheet").hidden = true;
@@ -896,9 +897,11 @@ const Player = {
     setTimeout(() => $("upnext-play").focus({ preventScroll: true }), 60);
   },
 
+  // Up next and the lock screen's next/previous: no Resume/Start over question (nobody may be
+  // there to tap it); a started video simply continues where you left it.
   playNext(next) {
     this.cancelUpNext();
-    this.open(next);
+    this.open(next, null, { resume: true });
   },
 
   cancelUpNext() {
