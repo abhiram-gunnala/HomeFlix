@@ -35,8 +35,8 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <!-- ?v=36: change together with VERSION in sw.js, so every phone loads the same version of all files -->
-  <link rel="stylesheet" href="css/style.css?v=36">
+  <!-- ?v=37: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=37">
 </head>
 <body>
 
@@ -98,9 +98,12 @@
     <div class="player-bar">
       <button id="player-close" class="player-close" aria-label="Close player" data-icon="back"></button>
       <span id="player-title" class="player-title"></span>
+      <button id="player-airplay" class="player-close player-cast" aria-label="AirPlay to TV" title="AirPlay" data-icon="airplay" hidden></button>
       <button id="player-cast" class="player-close player-cast" aria-label="Play on TV" title="Play on TV" data-icon="cast"></button>
     </div>
-    <video id="player-video" controls playsinline preload="metadata"></video>
+    <video id="player-video" controls playsinline preload="metadata" x-webkit-airplay="allow"></video>
+    <!-- Shown while the video plays on an Apple TV / AirPlay TV -->
+    <div id="on-tv" class="on-tv" hidden><span class="on-tv-icon" data-icon="airplay"></span><p>Playing on your TV</p><small>Use the controls below, or your phone's lock screen.</small></div>
     <!-- Shown when the browser wants a tap before playing (for example iPhone after "Up next") -->
     <button id="tap-play" class="btn btn-play tap-play" type="button" hidden><span data-icon="play"></span>Tap to play</button>
     <!-- Started before: resume or start over -->
@@ -167,9 +170,9 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js?v=36"></script>
-  <script src="js/api.js?v=36"></script>
-  <script src="js/state.js?v=36"></script>
-  <script src="js/app.js?v=36"></script>
+  <script src="js/config.js?v=37"></script>
+  <script src="js/api.js?v=37"></script>
+  <script src="js/state.js?v=37"></script>
+  <script src="js/app.js?v=37"></script>
 </body>
 </html>
