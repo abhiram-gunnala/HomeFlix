@@ -21,6 +21,7 @@ const ICONS = {
   check: '<path d="M5 12l5 5 9-10"/>',
   airplay: '<path d="M5 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-1"/><path d="M12 15l5 6H7z" fill="currentColor"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   cast: '<path d="M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6"/><circle cx="3.5" cy="20.5" r=".5" fill="currentColor"/>',
 };
 // A picture above the Resume / Up next buttons: the poster (tall) or video picture (wide).
@@ -541,6 +542,29 @@ function showView(view) {
     $("search").focus();
   }
   window.scrollTo({ top: 0 });
+}
+
+// Phones: the menu slides in from the left.
+function setMenu(open) {
+  $("nav").classList.toggle("open", open);
+  $("nav-backdrop").classList.toggle("open", open);
+  $("menu-btn").setAttribute("aria-expanded", String(open));
+  if (open) $("nav").querySelector(".nav-tab.active")?.focus();
+}
+$("menu-btn").addEventListener("click", () => setMenu(true));
+$("nav-backdrop").addEventListener("click", () => setMenu(false));
+for (const tab of document.querySelectorAll(".nav-tab")) tab.addEventListener("click", () => setMenu(false));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && $("nav").classList.contains("open")) setMenu(false);
+});
+// Swipe left on the open menu to close it.
+{
+  let startX = null;
+  $("nav").addEventListener("touchstart", (e) => (startX = e.touches[0].clientX), { passive: true });
+  $("nav").addEventListener("touchend", (e) => {
+    if (startX !== null && startX - e.changedTouches[0].clientX > 50) setMenu(false);
+    startX = null;
+  });
 }
 
 for (const tab of document.querySelectorAll(".nav-tab[data-view]")) {
