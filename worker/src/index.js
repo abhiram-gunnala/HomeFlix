@@ -78,12 +78,31 @@ async function status(env) {
     try {
       const media = await graphGet(`/me/drive/root:/${encodeURIComponent(folder)}?$select=id`, env);
       checks.push([`Can read the "${folder}" folder`, Boolean(media), media ? "" : "folder not found"]);
+      if (media) checks.push(...(await probeFirstVideo(media.id, env)));
     } catch (error) {
       checks.push([`Can read the "${folder}" folder`, false, error.message]);
     }
   }
   const lines = checks.map(([name, ok, why]) => `${ok ? "✅" : "❌"} ${name}${!ok && why ? ` (${why})` : ""}`).join("\n");
   return page(`Helper status\n\n${lines}`);
+}
+
+// Ask OneDrive for the first 2 bytes of one video, like Safari does before playing.
+// A good answer is "206 Partial Content" with a video content type.
+async function probeFirstVideo(folderId, env) {
+  try {
+    const list = await graphGet(`/me/drive/items/${folderId}/children?$top=50&$select=id,name,file,video,@microsoft.graph.downloadUrl`, env);
+    const file = list?.value?.find(isVideo);
+    if (!file) return [];
+    const link = file["@microsoft.graph.downloadUrl"];
+    const response = await fetch(link, { headers: { Range: "bytes=0-1" } });
+    await response.body?.cancel();
+    const type = response.headers.get("Content-Type") || "none";
+    const ok = response.status === 206;
+    return [[`Video test "${file.name}": answer ${response.status}, type ${type}`, ok]];
+  } catch (error) {
+    return [["Video test", false, error.message]];
+  }
 }
 
 // ---------- Small helpers ----------
@@ -165,6 +184,7 @@ async function unlock(request, env, cors) {
     await env.TOKENS.put(failKey, String(fails + 1), { expirationTtl: 900 });
     throw httpError(403, "Wrong PIN");
   }
+  await env.TOKENS.delete(failKey); // right PIN: forget earlier mistakes from this address
   return json({ pass: await makePass(env), days: PASS_DAYS }, cors);
 }
 
