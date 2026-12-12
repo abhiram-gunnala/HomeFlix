@@ -499,6 +499,25 @@ async function videosIn(files, driveId, folderName, env) {
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true });
 
 // Rows: videos directly in Media first, then one row per subfolder (A–Z).
+// Videos in folders inside a gallery, e.g. From/Season 4/From EP-01.mp4. Each video gets
+// season: "Season 4" (or "Show · Season 1" two levels down), sorted by season, then episode.
+async function nestedVideos(files, driveId, path, env, budget) {
+  if (path.length >= 2) return [];
+  // Real folders only: a shortcut (remoteItem) could point outside Media.
+  const subfolders = files.filter((item) => item.folder && !item.remoteItem).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const found = [];
+  for (const sub of subfolders) {
+    if (budget.left <= 0) break;
+    budget.left--;
+    const inner = await listChildren(driveId, sub.id, env);
+    const label = [...path, sub.name];
+    const { videos } = await videosIn(inner, driveId, sub.name, env);
+    found.push(...videos.map((video) => ({ ...video, season: label.join(" · ") })));
+    found.push(...(await nestedVideos(inner, driveId, label, env, budget)));
+  }
+  return found;
+}
+
 async function loadLibrary(env) {
   const folderName = env.MEDIA_FOLDER || "Media";
   const media = await graphGet(`/me/drive/root:/${encodeURIComponent(folderName)}`, env);
@@ -510,11 +529,15 @@ async function loadLibrary(env) {
   const loose = (await videosIn(children, driveId, folderName, env)).videos;
   const folders = children.filter((item) => item.folder);
 
+  // Folders inside a gallery (like "Season 4") are read too, up to 2 levels deep.
+  // The free plan allows 50 OneDrive calls per request, so deeper reading stops at a budget.
+  const budget = { left: 40 - folders.length };
   const folderRows = await Promise.all(
     folders.map(async (folder) => {
       const files = await listChildren(driveId, folder.id, env);
       const { videos, cover } = await videosIn(files, driveId, folder.name, env);
-      return { name: folder.name, videos, cover };
+      const nested = await nestedVideos(files, driveId, [], env, budget);
+      return { name: folder.name, videos: [...videos, ...nested], cover };
     })
   );
 
