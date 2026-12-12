@@ -52,7 +52,7 @@ npx wrangler secret put SETUP_KEY
 ```
 
 - `MS_CLIENT_SECRET`: the secret value from step 3.
-- `APP_PIN`: the PIN you and your wife will type (6 digits or more is best).
+- `APP_PIN`: the PIN you and your wife will type (8 digits or more).
 - `SESSION_SECRET` and `SETUP_KEY`: long random texts. Make one with
   `node -e "console.log(crypto.randomUUID()+crypto.randomUUID())"`. Keep the SETUP_KEY for the next step.
 
@@ -60,6 +60,12 @@ npx wrangler secret put SETUP_KEY
 
 Open `HELPER/setup?key=YOUR_SETUP_KEY` in your browser and sign in with your Microsoft account.
 When you see **"✅ Connected to your OneDrive"**, you're done.
+
+To connect again later (for example after changing permissions), add `&reconnect=yes`:
+`HELPER/setup?key=YOUR_SETUP_KEY&reconnect=yes`.
+
+**Check the helper:** open `HELPER/` for the settings checklist, or `HELPER/?key=YOUR_SETUP_KEY`
+to also test OneDrive (reads the Media folder and asks for the start of one video).
 
 ## 6. Point the app at the helper
 
@@ -70,5 +76,8 @@ In `js/config.js`, set `workerUrl` to HELPER. Then commit and push.
 - **Change the PIN:** run `npx wrangler secret put APP_PIN` and `npx wrangler secret put SESSION_SECRET`
   (with a new random value). Every device then has to enter the new PIN.
 - **"Microsoft login problem" in the app:** the client secret expired or your Microsoft password changed.
-  Make a new secret (step 3.2), save it with `npx wrangler secret put MS_CLIENT_SECRET`, then open the setup link again.
+  Make a new secret (step 3.2), save it with `npx wrangler secret put MS_CLIENT_SECRET`, then open the setup link again
+  with `&reconnect=yes`.
+- **Security:** the helper only plays videos inside the Media folder, asks Microsoft for read-only access to your own
+  files (`Files.Read`), and limits wrong PINs (8 per address per 15 minutes, 30 per hour across everyone).
 - **See what the helper is doing:** `npx wrangler tail`.

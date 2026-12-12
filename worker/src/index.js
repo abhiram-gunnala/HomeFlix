@@ -11,13 +11,14 @@
 //   MS_CLIENT_SECRET  the client secret from Entra
 //   APP_PIN           the PIN you and your wife type
 //   SESSION_SECRET    a long random text used to sign the 180-day passes
-//   SETUP_KEY         a long random text that protects the /setup page
+//   SETUP_KEY         a long random text that protects /setup and the detailed status page
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const LOGIN = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
-const SCOPES = "offline_access User.Read Files.Read.All";
+const SCOPES = "offline_access User.Read Files.Read"; // read-only, your own files
 const PASS_DAYS = 180;
-const MAX_WRONG_PINS = 8; // per device address, per 15 minutes
+const MAX_WRONG_PINS = 8;      // per device address, per 15 minutes
+const MAX_WRONG_PINS_ALL = 30; // across everyone, per hour
 
 export default {
   async fetch(request, env) {
@@ -30,7 +31,7 @@ export default {
 
       switch (url.pathname) {
         case "/":
-          return await status(env);
+          return await status(url, env);
         case "/setup":
           return await setup(url, env);
         case "/callback":
@@ -51,7 +52,8 @@ export default {
       if (code === 500) console.error(error);
       // Pages you open yourself (setup) get a readable page; the app gets JSON.
       if (!url.pathname.startsWith("/api/")) return page(`Problem: ${error.message}`, code);
-      return json({ error: error.message }, cors, code);
+      // Unexpected problems: details stay in the Cloudflare log, the app gets a plain message.
+      return json({ error: code === 500 ? "Something went wrong in the helper" : error.message }, cors, code);
     }
   },
 };
@@ -60,7 +62,7 @@ export default {
 
 // Open the helper's address in a browser to see if everything is set up.
 // It only says yes/no for each setting, never the values.
-async function status(env) {
+async function status(url, env) {
   const checks = [
     ["Code is running", true],
     ["Storage TOKENS (KV binding)", Boolean(env.TOKENS?.get)],
@@ -73,6 +75,10 @@ async function status(env) {
   ];
   if (env.TOKENS?.get) {
     checks.push(["OneDrive connected (setup link done)", Boolean(await env.TOKENS.get("refresh_token"))]);
+  }
+  // The live OneDrive tests only run for you: add ?key=YOUR_SETUP_KEY to the address.
+  const owner = env.SETUP_KEY && (await sameText(url.searchParams.get("key") || "", env.SETUP_KEY));
+  if (env.TOKENS?.get && owner) {
     // Live test: really talk to Microsoft and look for the Media folder.
     const folder = env.MEDIA_FOLDER || "Media";
     try {
@@ -84,7 +90,8 @@ async function status(env) {
     }
   }
   const lines = checks.map(([name, ok, why]) => `${ok ? "✅" : "❌"} ${name}${!ok && why ? ` (${why})` : ""}`).join("\n");
-  return page(`Helper status\n\n${lines}`);
+  const tip = owner ? "" : "\n\nAdd ?key=YOUR_SETUP_KEY to this address to also test OneDrive.";
+  return page(`Helper status\n\n${lines}${tip}`);
 }
 
 // Ask OneDrive for the first 2 bytes of one video, like Safari does before playing.
@@ -95,7 +102,7 @@ async function probeFirstVideo(env) {
     const library = await loadLibrary(env);
     const video = library.rows?.find((row) => row.videos.length)?.videos[0];
     if (!video) return [];
-    const link = await downloadLink(`/drives/${encodeURIComponent(video.driveId)}/items/${encodeURIComponent(video.id)}`, env);
+    const link = await downloadLink(await mediaVideo(video.driveId, video.id, env), env);
     const response = await fetch(link, { headers: { Range: "bytes=0-1" } });
     await response.body?.cancel();
     const h = (name) => response.headers.get(name) || "none";
@@ -179,13 +186,20 @@ async function unlock(request, env, cors) {
 
   // Slow down guessing: too many wrong PINs from one address = wait 15 minutes.
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const failKey = `fail:${ip}`;
+  // IPv6 users can have millions of addresses, so count the whole /64 block as one.
+  const who = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+  const failKey = `fail:${who}`;
   const fails = Number(await env.TOKENS.get(failKey)) || 0;
   if (fails >= MAX_WRONG_PINS) throw httpError(429, "Too many wrong PINs. Try again in 15 minutes.");
+  // And a limit across everyone, so changing address doesn't help. Phones that are
+  // already unlocked keep working.
+  const allFails = Number(await env.TOKENS.get("fail:all")) || 0;
+  if (allFails >= MAX_WRONG_PINS_ALL) throw httpError(429, "Too many wrong PINs. Try again in an hour.");
 
   const { pin } = await request.json().catch(() => ({}));
   if (typeof pin !== "string" || !(await sameText(pin, env.APP_PIN))) {
     await env.TOKENS.put(failKey, String(fails + 1), { expirationTtl: 900 });
+    await env.TOKENS.put("fail:all", String(allFails + 1), { expirationTtl: 3600 });
     throw httpError(403, "Wrong PIN");
   }
   await env.TOKENS.delete(failKey); // right PIN: forget earlier mistakes from this address
@@ -201,6 +215,10 @@ function callbackUrl(url) {
 async function setup(url, env) {
   if (!env.SETUP_KEY || !(await sameText(url.searchParams.get("key") || "", env.SETUP_KEY))) {
     return page("Wrong or missing setup key. Check SETUP_KEY in Cloudflare and the key at the end of the link.", 403);
+  }
+  // Already connected: replacing the connection needs an extra "&reconnect=yes".
+  if ((await env.TOKENS.get("refresh_token")) && url.searchParams.get("reconnect") !== "yes") {
+    return page("Already connected to OneDrive.\n\nTo replace this connection (for example after changing permissions), add &reconnect=yes to the end of this address.", 409);
   }
   // "state" is a random value we check when Microsoft sends you back, to block forged requests.
   const state = crypto.randomUUID();
@@ -239,7 +257,16 @@ function page(message, status = 200) {
   const safe = message.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   return new Response(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:18px system-ui;padding:2em;background:#0f0f14;color:#fff;white-space:pre-wrap">${safe}</body>`,
-    { status, headers: { "Content-Type": "text/html; charset=utf-8" } }
+    {
+      status,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        "Cache-Control": "no-store",
+      },
+    }
   );
 }
 
@@ -347,10 +374,9 @@ async function loadLibrary(env) {
 
 // OneDrive's temporary download link for a file. Usually it's in the item itself;
 // if Microsoft leaves it out, ask the /content address, which redirects to it.
-async function downloadLink(itemPath, env) {
-  const item = await graphGet(itemPath, env);
-  if (!item) throw httpError(404, "Video not found");
+async function downloadLink(item, env) {
   if (item["@microsoft.graph.downloadUrl"]) return item["@microsoft.graph.downloadUrl"];
+  const itemPath = `/drives/${encodeURIComponent(item.parentReference.driveId)}/items/${encodeURIComponent(item.id)}`;
   const response = await fetch(`${GRAPH}${itemPath}/content`, {
     headers: { Authorization: `Bearer ${await getAccessToken(env)}` },
     redirect: "manual",
@@ -360,13 +386,41 @@ async function downloadLink(itemPath, env) {
   return location;
 }
 
+// Only videos inside the Media folder (or its subfolders) may be played.
+// Anything else, like your documents or photos, gets "not found".
+async function mediaVideo(drive, id, env) {
+  const item = await graphGet(`/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}`, env);
+  if (!item || !item.file || !isVideo(item) || !(await insideMedia(item, env))) throw httpError(404, "Video not found");
+  return item;
+}
+
+async function insideMedia(item, env) {
+  const folder = (env.MEDIA_FOLDER || "Media").toLowerCase();
+  const path = item.parentReference?.path;
+  if (path) {
+    // Looks like "/drive/root:/Media/Movies" or "/drives/<id>/root:/Media"
+    const inside = decodeURIComponent(path).toLowerCase().split("root:")[1] ?? "";
+    return inside === `/${folder}` || inside.startsWith(`/${folder}/`);
+  }
+  // No path given: walk up the parent folders (at most 5) looking for Media.
+  const media = await graphGet(`/me/drive/root:/${encodeURIComponent(env.MEDIA_FOLDER || "Media")}?$select=id`, env);
+  if (!media) return false;
+  let parent = item.parentReference;
+  for (let hop = 0; parent?.id && hop < 5; hop++) {
+    if (parent.id === media.id) return true;
+    const up = await graphGet(`/drives/${encodeURIComponent(parent.driveId)}/items/${encodeURIComponent(parent.id)}?$select=id,parentReference`, env);
+    parent = up?.parentReference;
+  }
+  return false;
+}
+
 // Send the video player straight to OneDrive's temporary download link (valid ~1 hour).
 // The video itself never goes through this helper, so it stays fast and free.
 async function stream(url, env, cors) {
   const id = url.searchParams.get("id");
   const drive = url.searchParams.get("drive");
   if (!/^[\w!.~=-]{1,400}$/.test(id || "") || !/^[\w!.~=-]{1,400}$/.test(drive || "")) throw httpError(400, "Bad video id");
-  const link = await downloadLink(`/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}`, env);
+  const link = await downloadLink(await mediaVideo(drive, id, env), env);
   // ?format=json gives the app the direct link (used for "Open in VLC").
   if (url.searchParams.get("format") === "json") return json({ url: link }, cors);
   return new Response(null, { status: 302, headers: { Location: link, "Cache-Control": "no-store" } });
