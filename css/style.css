@@ -179,7 +179,7 @@ button { font: inherit; }
     content: "";
     position: fixed;
     inset: 0 0 auto 0;
-    z-index: 60;
+    z-index: 35; /* under the menu, so the open menu reaches the very top */
     height: var(--safe-top);
     background: rgba(35, 32, 44, 0.55);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -203,15 +203,15 @@ button { font: inherit; }
 .topbar .icon-btn:not(.menu-btn) { margin-left: 0; }
 .nav {
   position: fixed;
-  inset: calc(8px + var(--safe-top)) auto calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
+  inset: 0 auto 0 0; /* full height, from the very top to the very bottom of the screen */
   z-index: 40;
-  width: min(290px, 80vw);
+  width: calc(min(290px, 80vw) + var(--safe-left));
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 18px 12px 14px;
-  border: 1px solid var(--glass-line);
-  border-radius: 28px;
+  padding: calc(18px + var(--safe-top)) 12px calc(14px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  border-right: 1px solid var(--glass-line);
+  border-radius: 0 28px 28px 0;
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
