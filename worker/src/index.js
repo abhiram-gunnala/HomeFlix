@@ -18,7 +18,7 @@ const LOGIN = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
 const SCOPES = "offline_access User.Read Files.Read"; // read-only, your own files
 const PASS_DAYS = 180;
 const MAX_WRONG_PINS = 8;      // per device address, per 15 minutes
-const MAX_WRONG_PINS_ALL = 30; // across everyone, per hour
+const MAX_WRONG_PINS_ALL = 12; // across everyone, per hour (keeps KV writes far below the free daily limit)
 
 export default {
   async fetch(request, env) {
@@ -290,14 +290,24 @@ async function requestTokens(env, body) {
     console.error("Token error", data);
     throw httpError(502, `Microsoft login problem: ${data.error_description || data.error}`);
   }
-  await env.TOKENS.put("refresh_token", data.refresh_token);
   const access = { token: data.access_token, expires: Date.now() + data.expires_in * 1000 };
-  await env.TOKENS.put("access_token", JSON.stringify(access), { expirationTtl: data.expires_in });
+  memoryToken = access; // also kept in memory, so OneDrive works even if storage writes fail
+  // Storage has a daily write limit. If it's used up, keep going with what we have:
+  // Microsoft's previous refresh token stays valid, so nothing breaks.
+  try {
+    if (data.refresh_token) await env.TOKENS.put("refresh_token", data.refresh_token);
+    await env.TOKENS.put("access_token", JSON.stringify(access), { expirationTtl: data.expires_in });
+  } catch (error) {
+    console.error("Couldn't save tokens", error);
+  }
   return access.token;
 }
 
 // An access token lasts about an hour. Reuse it while it's valid, otherwise refresh it.
+let memoryToken = null; // the newest access token, kept while this copy of the helper is running
+
 async function getAccessToken(env) {
+  if (memoryToken && memoryToken.expires - Date.now() > 120_000) return memoryToken.token;
   const saved = JSON.parse((await env.TOKENS.get("access_token")) || "null");
   if (saved && saved.expires - Date.now() > 120_000) return saved.token;
 
