@@ -57,6 +57,24 @@ function needsVlc(video) {
 }
 
 // Lock screen / Control Center: show the title and folder, and make the buttons work.
+function neighbour(video, step) {
+  const row = currentRows.find((r) => r.name === video?.folder);
+  const index = row ? row.videos.findIndex((v) => v.id === video.id) : -1;
+  return index >= 0 ? row.videos[index + step] || null : null;
+}
+
+// Keeps the lock-screen progress bar right (at most once a second).
+let lastPosition = 0;
+function updatePosition(force = false) {
+  const element = $("player-video");
+  if (!navigator.mediaSession?.setPositionState || !(element.duration > 0) || !isFinite(element.duration)) return;
+  if (!force && Date.now() - lastPosition < 1000) return;
+  lastPosition = Date.now();
+  try {
+    navigator.mediaSession.setPositionState({ duration: element.duration, position: Math.min(element.currentTime, element.duration), playbackRate: element.playbackRate || 1 });
+  } catch { /* ignore */ }
+}
+
 function setMediaSession(video) {
   if (!("mediaSession" in navigator)) return;
   const element = $("player-video");
@@ -64,13 +82,24 @@ function setMediaSession(video) {
     title: video.title,
     album: video.folder || "",
     artist: CONFIG.appName,
-    artwork: video.thumbnail ? [{ src: Api.picture(video.thumbnail), sizes: "512x288", type: "image/jpeg" }] : [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
+    // The poster if there is one (looks best on the lock screen), else the video picture.
+    artwork: video.poster || video.thumbnail
+      ? [{ src: Api.picture(video.poster || video.thumbnail), sizes: "512x512" }]
+      : [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
   });
   const handlers = {
     play: () => element.play(),
     pause: () => element.pause(),
     seekbackward: (d) => (element.currentTime = Math.max(0, element.currentTime - (d.seekOffset || 10))),
     seekforward: (d) => (element.currentTime = Math.min(element.duration || Infinity, element.currentTime + (d.seekOffset || 10))),
+    seekto: (d) => (element.currentTime = d.seekTime),
+    // Next / previous on the lock screen: the next or previous video (or episode) in this gallery.
+    nexttrack: () => { const v = neighbour(video, 1); if (v) Player.playNext(v); },
+    previoustrack: () => {
+      const v = neighbour(video, -1);
+      if (element.currentTime > 5 || !v) element.currentTime = 0;
+      else Player.playNext(v);
+    },
   };
   for (const [action, handler] of Object.entries(handlers)) {
     try { navigator.mediaSession.setActionHandler(action, handler); } catch { /* not supported here */ }
@@ -680,6 +709,7 @@ const Player = {
       return;
     }
     const element = $("player-video");
+    if (this.current && this.current !== video) element.pause(); // never let the old video keep playing
     this.current = video;
     $("player-title").textContent = video.title;
     $("cast-sheet").hidden = true;
@@ -867,9 +897,11 @@ const Player = {
     setTimeout(() => $("upnext-play").focus({ preventScroll: true }), 60);
   },
 
+  // Up next and the lock screen's next/previous: no Resume/Start over question (nobody may be
+  // there to tap it); a started video simply continues where you left it.
   playNext(next) {
     this.cancelUpNext();
-    this.open(next);
+    this.open(next, null, { resume: true });
   },
 
   cancelUpNext() {
@@ -1425,4 +1457,24 @@ start();
 // Register the service worker (sw.js) so the app can be installed and opens fast.
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker:", error));
+}
+
+// Lock screen and AirPlay: progress, play/pause state, and the AirPlay button in the player.
+{
+  const element = $("player-video");
+  element.addEventListener("timeupdate", () => updatePosition());
+  for (const name of ["seeked", "ratechange", "loadedmetadata"]) element.addEventListener(name, () => updatePosition(true));
+  element.addEventListener("play", () => navigator.mediaSession && (navigator.mediaSession.playbackState = "playing"));
+  element.addEventListener("pause", () => navigator.mediaSession && (navigator.mediaSession.playbackState = "paused"));
+  // AirPlay (iPhone, iPad, Mac Safari): the button shows only when an Apple TV or AirPlay TV is around.
+  if (window.WebKitPlaybackTargetAvailabilityEvent) {
+    element.addEventListener("webkitplaybacktargetavailabilitychanged", (event) => {
+      $("player-airplay").hidden = event.availability !== "available";
+    });
+    $("player-airplay").addEventListener("click", () => element.webkitShowPlaybackTargetPicker());
+    // While it plays on the TV, the phone shows a calm "Playing on your TV" screen.
+    element.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", () => {
+      $("on-tv").hidden = !element.webkitCurrentPlaybackTargetIsWireless;
+    });
+  }
 }

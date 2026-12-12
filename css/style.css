@@ -1132,3 +1132,11 @@ body.no-scroll { overflow: hidden; }
 .search { width: calc(100% - 52px - var(--safe-left)); }
 .topbar .menu-btn { position: relative; } .topbar .menu-btn::after { content: ""; position: absolute; inset: -4px; } /* 44px tap area */
 .season-title { margin-top: 18px; font-size: 1.05rem; color: var(--muted); }
+
+/* AirPlay: "Playing on your TV" over the (black) video area */
+.on-tv { position: absolute; inset: 56px 0 120px 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; color: #f3f1f8; pointer-events: none; }
+.on-tv .svg-icon { width: 64px; height: 64px; color: #c7b9ff; }
+.on-tv p { margin: 8px 0 0; font-size: 1.3rem; font-weight: 700; }
+.on-tv small { color: #a3a0b3; max-width: 260px; }
+.player-bar #player-airplay { margin-left: auto; }
+.player-bar #player-airplay:not([hidden]) + #player-cast { margin-left: 4px; }
