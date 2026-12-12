@@ -63,7 +63,7 @@ function setMediaSession(video) {
     title: video.title,
     album: video.folder || "",
     artist: CONFIG.appName,
-    artwork: video.thumbnail ? [{ src: video.thumbnail, sizes: "512x288", type: "image/jpeg" }] : [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
+    artwork: video.thumbnail ? [{ src: Api.picture(video.thumbnail), sizes: "512x288", type: "image/jpeg" }] : [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }],
   });
   const handlers = {
     play: () => element.play(),
@@ -165,17 +165,66 @@ function minutesLeft(video) {
   return saved && total ? Math.max(1, Math.round((total - saved.seconds) / 60)) : null;
 }
 
+// A picture that loads smoothly: the first screenful loads first (eager, high priority),
+// the rest only when you scroll near it (lazy). Saved pictures appear at once, without a fade.
+let eagerLeft = 0;
+function resetEager() {
+  eagerLeft = 8;
+}
+function artImage(src) {
+  const img = new Image();
+  img.className = "art-img";
+  img.alt = "";
+  img.decoding = "async";
+  if (eagerLeft > 0) {
+    eagerLeft -= 1;
+    img.loading = "eager";
+    img.fetchPriority = "high";
+  } else {
+    img.loading = "lazy";
+  }
+  const started = performance.now();
+  const show = () => img.classList.add("loaded", ...(performance.now() - started < 80 ? ["instant"] : []));
+  img.addEventListener("load", show, { once: true });
+  img.addEventListener("error", () => img.remove(), { once: true }); // keep the soft colour
+  img.src = src;
+  if (img.complete && img.naturalWidth) img.classList.add("loaded", "instant");
+  return img;
+}
+
+// After the list loads, quietly save the first pictures of every gallery on the phone
+// (the service worker keeps them), so opening any gallery is instant too.
+function prefetchPictures(rows) {
+  if (navigator.connection?.saveData) return;
+  const urls = [];
+  for (const row of rows) {
+    if (row.cover) urls.push(row.cover);
+    for (const video of row.videos.slice(0, 12)) {
+      if (video.poster) urls.push(video.poster);
+      if (video.thumbnail) urls.push(video.thumbnail);
+    }
+  }
+  const queue = [...new Set(urls)].map((url) => Api.picture(url));
+  const next = () => {
+    const url = queue.shift();
+    if (!url) return;
+    const img = new Image();
+    img.onload = img.onerror = next;
+    img.src = url;
+  };
+  const start = () => { for (let i = 0; i < 4; i++) next(); }; // 4 at a time
+  (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(start);
+}
+
 // The picture part of a video: thumbnail (or colours), progress bar and badges.
 function renderArt(video, className) {
   const art = document.createElement("div");
   art.className = className;
   // Grid tiles show the poster if there is one; wide cards prefer the video's own picture.
   const picture = Api.picture(className === "cw-art" ? video.thumbnail || video.poster : video.poster || video.thumbnail);
-  if (picture) {
-    art.style.backgroundImage = `url("${picture}"), ${gradientFor(video.title)}`;
-  } else {
-    art.style.background = gradientFor(video.title);
-  }
+  // The soft colour shows at once; the picture fades in on top when it arrives.
+  art.style.background = gradientFor(video.title);
+  if (picture) art.appendChild(artImage(picture));
   const progress = Player.progressOf(video);
   if (progress > 0.02 && progress < 0.95) {
     const bar = document.createElement("span");
@@ -396,6 +445,7 @@ function showFolder(name) {
 
 // Home: circles, Continue watching (sideways strip), then one grid per folder.
 function drawHome() {
+  resetEager();
   const rows = currentRows;
   renderStories(rows);
   $("stories").hidden = rows.length === 0;
@@ -458,6 +508,7 @@ function drawFolders() {
 }
 
 function drawSearch() {
+  resetEager();
   const query = $("search").value.trim().toLowerCase();
   const seen = new Set();
   const matches = [];
@@ -1028,6 +1079,7 @@ function showLibrary(data, { refreshHero = true } = {}) {
     const loose = data.rows.filter((row) => row.name === data.folder);
     const rest = data.rows.filter((row) => row.name !== data.folder);
     showRows([...rest, ...loose.map((row) => ({ ...row, name: "Other videos" }))]);
+    prefetchPictures(data.rows);
   }
 }
 

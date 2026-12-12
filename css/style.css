@@ -294,6 +294,11 @@ button { font: inherit; }
   background: var(--surface);
 }
 .cw-open { display: block; width: 100%; padding: 0; border: none; background: none; cursor: pointer; }
+/* Pictures fade in softly over the soft colour; saved ones appear at once */
+.art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.18s ease-out; }
+.grid-posters .art-img { object-position: center top; }
+.art-img.loaded { opacity: 1; }
+.art-img.instant { transition: none; }
 .cw-art { position: relative; aspect-ratio: 16 / 9; background-size: cover; background-position: center; }
 .cw-play {
   position: absolute;

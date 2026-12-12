@@ -3,17 +3,20 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v26"; // also update ?v= in index.html
+const VERSION = "v27"; // also update ?v= in index.html
 const CACHE = `app-${VERSION}`;
+// Pictures (posters, covers) are kept here across app versions, so they show instantly.
+const THUMBS = "thumbs-v1";
+const MAX_THUMBS = 800;
 
 const APP_FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
-  "css/style.css?v=26",
-  "js/config.js?v=26",
-  "js/api.js?v=26",
-  "js/app.js?v=26",
+  "css/style.css?v=27",
+  "js/config.js?v=27",
+  "js/api.js?v=27",
+  "js/app.js?v=27",
   "icons/logo.svg",
   "icons/favicon-32.png",
   "icons/icon-192.png",
@@ -32,7 +35,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
+      Promise.all(keys.filter((key) => key !== CACHE && key !== THUMBS).map((key) => caches.delete(key)))
     )
   );
   self.clients.claim();
@@ -44,9 +47,40 @@ self.addEventListener("activate", (event) => {
 // Anything else (Microsoft, OneDrive, videos) is not touched and goes straight to the internet.
 let slowUntil = 0; // for 30 s after a slow answer, use saved copies straight away
 
+// Pictures from the helper: use the saved copy if there is one (instant, works offline),
+// otherwise download it once and save it. The link's v= changes when the picture changes.
+async function thumbFromCache(request, url) {
+  const key = new URL(url);
+  key.searchParams.delete("t"); // the pass isn't part of the picture
+  const cache = await caches.open(THUMBS);
+  const saved = await cache.match(key.href);
+  if (saved) return saved;
+  const response = await fetch(url.href, { mode: "cors", credentials: "omit" });
+  if (response.ok && response.type !== "opaque") {
+    await cache.put(key.href, response.clone());
+    trimThumbs(cache);
+  }
+  return response;
+}
+
+let trimming = false;
+async function trimThumbs(cache) {
+  if (trimming) return;
+  trimming = true;
+  const keys = await cache.keys();
+  // Oldest first: delete the extra ones.
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_THUMBS)).map((key) => cache.delete(key)));
+  trimming = false;
+}
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (event.request.method !== "GET") return;
+  if (url.pathname.endsWith("/api/thumb") && url.searchParams.has("v")) {
+    event.respondWith(thumbFromCache(event.request, url).catch(() => fetch(event.request)));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
 
   let saving = Promise.resolve();
   // "no-cache": always ask the server whether the file changed (don't reuse the browser's
@@ -62,7 +96,7 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
-      // A versioned file (?v=26) must match exactly, so old and new files never mix.
+      // A versioned file (?v=27) must match exactly, so old and new files never mix.
       const versioned = /^\?v=\w+$/.test(url.search);
       const saved = await caches.match(event.request, { ignoreSearch: !versioned });
       // Already found the connection slow a moment ago: don't wait again for each file.
