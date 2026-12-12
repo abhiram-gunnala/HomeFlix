@@ -22,12 +22,15 @@ const MAX_WRONG_PINS = 8; // per device address, per 15 minutes
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const cors = corsHeaders(request, env);
-
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    let cors = {};
 
     try {
+      cors = corsHeaders(request, env);
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
       switch (url.pathname) {
+        case "/":
+          return await status(env);
         case "/setup":
           return await setup(url, env);
         case "/callback":
@@ -44,12 +47,36 @@ export default {
           return new Response("Not found", { status: 404, headers: cors });
       }
     } catch (error) {
-      const status = error.status || 500;
-      if (status === 500) console.error(error);
-      return json({ error: error.message }, cors, status);
+      const code = error.status || 500;
+      if (code === 500) console.error(error);
+      // Pages you open yourself (setup) get a readable page; the app gets JSON.
+      if (!url.pathname.startsWith("/api/")) return page(`Problem: ${error.message}`, code);
+      return json({ error: error.message }, cors, code);
     }
   },
 };
+
+// ---------- Status page ----------
+
+// Open the helper's address in a browser to see if everything is set up.
+// It only says yes/no for each setting, never the values.
+async function status(env) {
+  const checks = [
+    ["Code is running", true],
+    ["Storage TOKENS (KV binding)", Boolean(env.TOKENS?.get)],
+    ["Variable ALLOWED_ORIGINS", Boolean(env.ALLOWED_ORIGINS)],
+    ["Variable MS_CLIENT_ID", Boolean(env.MS_CLIENT_ID)],
+    ["Secret MS_CLIENT_SECRET", Boolean(env.MS_CLIENT_SECRET)],
+    ["Secret APP_PIN", Boolean(env.APP_PIN)],
+    ["Secret SESSION_SECRET", Boolean(env.SESSION_SECRET)],
+    ["Secret SETUP_KEY", Boolean(env.SETUP_KEY)],
+  ];
+  if (env.TOKENS?.get) {
+    checks.push(["OneDrive connected (setup link done)", Boolean(await env.TOKENS.get("refresh_token"))]);
+  }
+  const lines = checks.map(([name, ok]) => `${ok ? "✅" : "❌"} ${name}`).join("\n");
+  return page(`Helper status\n\n${lines}`);
+}
 
 // ---------- Small helpers ----------
 
@@ -67,7 +94,7 @@ function json(data, headers = {}, status = 200) {
 // Only your own site may use this helper from a browser.
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
-  const allowed = env.ALLOWED_ORIGINS.split(",").map((o) => o.trim());
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim());
   if (!origin || !allowed.includes(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
@@ -141,7 +168,7 @@ function callbackUrl(url) {
 
 async function setup(url, env) {
   if (!env.SETUP_KEY || !(await sameText(url.searchParams.get("key") || "", env.SETUP_KEY))) {
-    return new Response("Wrong or missing setup key.", { status: 403 });
+    return page("Wrong or missing setup key. Check SETUP_KEY in Cloudflare and the key at the end of the link.", 403);
   }
   // "state" is a random value we check when Microsoft sends you back, to block forged requests.
   const state = crypto.randomUUID();
@@ -179,7 +206,7 @@ async function callback(url, env) {
 function page(message, status = 200) {
   const safe = message.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   return new Response(
-    `<!doctype html><meta name="viewport" content="width=device-width"><body style="font:18px system-ui;padding:2em;background:#0f0f14;color:#fff">${safe}</body>`,
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:18px system-ui;padding:2em;background:#0f0f14;color:#fff;white-space:pre-wrap">${safe}</body>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8" } }
   );
 }
