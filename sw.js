@@ -3,17 +3,17 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v24"; // also update ?v= in index.html
+const VERSION = "v25"; // also update ?v= in index.html
 const CACHE = `app-${VERSION}`;
 
 const APP_FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
-  "css/style.css?v=24",
-  "js/config.js?v=24",
-  "js/api.js?v=24",
-  "js/app.js?v=24",
+  "css/style.css?v=25",
+  "js/config.js?v=25",
+  "js/api.js?v=25",
+  "js/app.js?v=25",
   "icons/logo.svg",
   "icons/favicon-32.png",
   "icons/icon-192.png",
@@ -62,7 +62,7 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
-      // A versioned file (?v=24) must match exactly, so old and new files never mix.
+      // A versioned file (?v=25) must match exactly, so old and new files never mix.
       const versioned = /^\?v=\w+$/.test(url.search);
       const saved = await caches.match(event.request, { ignoreSearch: !versioned });
       // Already found the connection slow a moment ago: don't wait again for each file.

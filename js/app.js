@@ -95,7 +95,8 @@ function hashText(text) {
 // A two-colour gradient picked from the title. Used when there's no thumbnail.
 function gradientFor(title) {
   const hue = hashText(title) % 360;
-  return `linear-gradient(135deg, hsl(${hue} 70% 45%), hsl(${(hue + 50) % 360} 70% 25%))`;
+  // Pastel: saturation and lightness come from the theme (light or dark), see style.css.
+  return `linear-gradient(135deg, hsl(${hue} var(--tile-s) var(--tile-l1)), hsl(${(hue + 50) % 360} var(--tile-s) var(--tile-l2)))`;
 }
 
 // Pick an icon from the folder name.
