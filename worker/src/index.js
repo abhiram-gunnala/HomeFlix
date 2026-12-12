@@ -400,7 +400,7 @@ async function insideMedia(item, env) {
   if (!media) return false;
   // Must be in YOUR drive (not a shared folder that also has a "Media" folder).
   const mediaDrive = media.parentReference?.driveId;
-  if (mediaDrive && item.parentReference?.driveId !== mediaDrive) return false;
+  if (mediaDrive && String(item.parentReference?.driveId).toLowerCase() !== mediaDrive.toLowerCase()) return false;
   const path = item.parentReference?.path;
   if (path) {
     // Looks like "/drive/root:/Media/Movies" or "/drives/<id>/root:/Media"
