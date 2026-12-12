@@ -20,6 +20,7 @@ const IOS_UNPLAYABLE = ["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "vob", "ts", 
 let currentRows = [];
 
 $("app-name").textContent = CONFIG.appName;
+$("nav-logo").textContent = CONFIG.appName;
 document.title = CONFIG.appName;
 
 // ---------- Small helpers ----------
@@ -156,30 +157,224 @@ function continueWatching(rows) {
     .slice(0, 20);
 }
 
+// ---------- Instagram-style layout: tabs, folder circles, grids ----------
+
+let currentView = "home";
+let currentFolder = null; // null = all folders
+
+// One square-ish tile for the grid, with the title over the picture.
+function renderTile(video, row) {
+  const tile = document.createElement("button");
+  tile.className = "tile";
+  tile.setAttribute("aria-label", `Play ${video.title}`);
+  const art = document.createElement("div");
+  art.className = "tile-art";
+  if (video.thumbnail) {
+    art.style.backgroundImage = `url("${video.thumbnail}"), ${gradientFor(video.title)}`;
+  } else {
+    art.style.background = gradientFor(video.title);
+    const icon = document.createElement("span");
+    icon.className = "tile-icon";
+    icon.textContent = iconFor(row?.name || "");
+    art.appendChild(icon);
+  }
+  const progress = Player.progressOf(video);
+  if (progress > 0.02) {
+    const bar = document.createElement("span");
+    bar.className = "card-progress";
+    bar.style.width = `${Math.min(progress, 1) * 100}%`;
+    art.appendChild(bar);
+  }
+  const label = document.createElement("span");
+  label.className = "tile-title";
+  label.textContent = video.title;
+  tile.append(art, label);
+  tile.addEventListener("click", () => Player.open(video));
+  return tile;
+}
+
+function renderGrid(videos, row) {
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  grid.append(...videos.map((video) => renderTile(video, row)));
+  return grid;
+}
+
+// First thumbnail in a folder, for its circle and the Folders list.
+function coverOf(row) {
+  const withThumb = row.videos.find((video) => video.thumbnail);
+  return withThumb ? `url("${withThumb.thumbnail}"), ${gradientFor(row.name)}` : gradientFor(row.name);
+}
+
+// Round folder buttons at the top, like stories. "All" first.
+function renderStories(rows) {
+  const items = [{ name: "All", value: null }, ...rows.map((row) => ({ name: row.name, value: row.name, row }))];
+  $("stories").replaceChildren(
+    ...items.map(({ name, value, row }) => {
+      const button = document.createElement("button");
+      button.className = "story";
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-selected", String(currentFolder === value));
+      const ring = document.createElement("span");
+      ring.className = "story-ring";
+      const pic = document.createElement("span");
+      pic.className = "story-pic";
+      pic.style.background = row ? coverOf(row) : "var(--surface)";
+      pic.style.backgroundSize = "cover";
+      pic.style.backgroundPosition = "center";
+      if (!row || !row.videos.some((v) => v.thumbnail)) pic.textContent = row ? iconFor(row.name) : "✦";
+      ring.appendChild(pic);
+      const label = document.createElement("span");
+      label.className = "story-name";
+      label.textContent = name;
+      button.append(ring, label);
+      button.addEventListener("click", () => {
+        currentFolder = value;
+        drawHome();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      return button;
+    })
+  );
+}
+
+function sectionHeading(text, count) {
+  const heading = document.createElement("h2");
+  heading.className = "section-title";
+  const name = document.createElement("span");
+  name.textContent = text;
+  heading.appendChild(name);
+  if (count !== undefined) {
+    const small = document.createElement("small");
+    small.textContent = `${count} video${count === 1 ? "" : "s"}`;
+    heading.append(" ", small);
+  }
+  return heading;
+}
+
+// Home: circles, Continue watching (sideways strip), then one grid per folder.
+function drawHome() {
+  const rows = currentRows;
+  renderStories(rows);
+  $("stories").hidden = rows.length === 0;
+
+  const started = currentFolder ? [] : continueWatching(rows);
+  if (started.length) {
+    const strip = renderRow({ name: "Continue watching", videos: started });
+    $("continue").replaceChildren(strip);
+  } else {
+    $("continue").replaceChildren();
+  }
+
+  const shown = currentFolder ? rows.filter((row) => row.name === currentFolder) : rows;
+  $("grids").replaceChildren(
+    ...shown.map((row) => {
+      const section = document.createElement("section");
+      section.className = "grid-section";
+      section.append(sectionHeading(`${iconFor(row.name)} ${row.name}`, row.videos.length), renderGrid(row.videos, row));
+      return section;
+    })
+  );
+}
+
+function drawFolders() {
+  $("folder-list").replaceChildren(
+    ...currentRows.map((row) => {
+      const item = document.createElement("button");
+      item.className = "folder-item";
+      const pic = document.createElement("span");
+      pic.className = "folder-pic";
+      pic.style.background = coverOf(row);
+      pic.style.backgroundSize = "cover";
+      pic.style.backgroundPosition = "center";
+      if (!row.videos.some((v) => v.thumbnail)) pic.textContent = iconFor(row.name);
+      const text = document.createElement("span");
+      text.className = "folder-text";
+      const name = document.createElement("strong");
+      name.textContent = row.name;
+      const count = document.createElement("small");
+      count.textContent = `${row.videos.length} video${row.videos.length === 1 ? "" : "s"}`;
+      text.append(name, count);
+      const chevron = document.createElement("span");
+      chevron.className = "folder-chevron";
+      chevron.textContent = "›";
+      item.append(pic, text, chevron);
+      item.addEventListener("click", () => {
+        currentFolder = row.name;
+        showView("home");
+      });
+      return item;
+    })
+  );
+}
+
+function drawSearch() {
+  const query = $("search").value.trim().toLowerCase();
+  const seen = new Set();
+  const matches = [];
+  for (const row of currentRows) {
+    for (const video of row.videos) {
+      const key = video.id || video.title;
+      if (seen.has(key) || !video.title.toLowerCase().includes(query)) continue;
+      seen.add(key);
+      matches.push([video, row]);
+    }
+  }
+  $("search-results").replaceChildren(...matches.map(([video, row]) => renderTile(video, row)));
+  $("empty").hidden = matches.length > 0;
+}
+
+function showView(view) {
+  currentView = view;
+  for (const tab of document.querySelectorAll(".nav-tab[data-view]")) {
+    tab.classList.toggle("active", tab.dataset.view === view);
+  }
+  for (const name of ["home", "search", "folders"]) $(`view-${name}`).hidden = name !== view;
+  if (view === "home") drawHome();
+  if (view === "folders") drawFolders();
+  if (view === "search") {
+    drawSearch();
+    $("search").focus();
+  }
+  window.scrollTo({ top: 0 });
+}
+
+for (const tab of document.querySelectorAll(".nav-tab[data-view]")) {
+  tab.addEventListener("click", () => {
+    // Tapping Home again shows all folders, like going back to the top of a feed.
+    if (tab.dataset.view === "home" && currentView === "home") currentFolder = null;
+    showView(tab.dataset.view);
+  });
+}
+$("search").addEventListener("input", drawSearch);
+
 function showRows(rows) {
   currentRows = rows;
-  const started = continueWatching(rows);
-  const all = started.length ? [{ name: "Continue watching", videos: started }, ...rows] : rows;
-  $("rows").replaceChildren(...all.map(renderRow));
+  if (currentFolder && !rows.some((row) => row.name === currentFolder)) currentFolder = null;
+  if (rows.length) $("hero").hidden = true;
   $("search").disabled = rows.length === 0;
+  if (currentView === "home") drawHome();
+  if (currentView === "folders") drawFolders();
+  if (currentView === "search") drawSearch();
 }
 
-// Grey placeholder rows while OneDrive is loading.
+// Grey placeholder tiles while OneDrive is loading.
 function showLoading() {
-  const skeleton = document.createElement("section");
-  skeleton.className = "row";
-  skeleton.innerHTML = `<h2 class="skeleton-text"></h2><div class="strip">${'<div class="card skeleton"></div>'.repeat(6)}</div>`;
-  $("rows").replaceChildren(skeleton, skeleton.cloneNode(true));
+  $("stories").replaceChildren();
+  $("continue").replaceChildren();
+  const section = document.createElement("section");
+  section.className = "grid-section";
+  section.innerHTML = `<h2 class="section-title skeleton-text"></h2><div class="grid">${'<div class="tile skeleton"></div>'.repeat(9)}</div>`;
+  $("grids").replaceChildren(section);
 }
 
-// ---------- Banner ----------
+// ---------- Messages (loading, errors, empty) ----------
 
-// Fill the banner with a message (signed out, errors) or a featured video.
 function setHero({ tag = "", title, text = "", buttons = [] }) {
+  $("hero").hidden = false;
   $("hero-tag").textContent = tag;
   $("hero-title").textContent = title;
   $("hero-text").textContent = text;
-  $("hero").style.setProperty("--hero-bg", gradientFor(title));
   $("hero-buttons").replaceChildren(
     ...buttons.map(({ label, style, onClick }) => {
       const button = document.createElement("button");
@@ -190,60 +385,6 @@ function setHero({ tag = "", title, text = "", buttons = [] }) {
     })
   );
 }
-
-function feature(video, rowName) {
-  const resuming = Player.progressOf(video) > 0.02;
-  setHero({
-    tag: resuming ? "⏯️ Continue watching" : `${iconFor(rowName)} ${rowName}`,
-    title: video.title,
-    text: resuming
-      ? `${Math.round(Player.progressOf(video) * 100)}% watched. Pick up where you left off.`
-      : "Your own videos, from OneDrive, on every screen at home.",
-    buttons: [
-      { label: resuming ? "▶ Resume" : "▶ Play", style: "btn-play", onClick: () => Player.open(video) },
-      { label: "⇅ Shuffle", style: "btn-ghost", onClick: featureRandom },
-    ],
-  });
-}
-
-// The banner shows what you were last watching, otherwise a random video.
-function featureLatest() {
-  const latest = continueWatching(currentRows)[0];
-  if (latest) feature(latest, "");
-  else featureRandom();
-}
-
-function featureRandom() {
-  if (currentRows.length === 0) return;
-  const row = currentRows[Math.floor(Math.random() * currentRows.length)];
-  const video = row.videos[Math.floor(Math.random() * row.videos.length)];
-  feature(video, row.name);
-}
-
-// ---------- Search ----------
-
-$("search").addEventListener("input", (event) => {
-  const query = event.target.value.trim().toLowerCase();
-  let anyVisible = false;
-  for (const section of document.querySelectorAll("#rows .row")) {
-    let rowVisible = false;
-    for (const card of section.querySelectorAll(".card")) {
-      const match = card.dataset.title.includes(query);
-      card.hidden = !match;
-      rowVisible ||= match;
-    }
-    section.hidden = !rowVisible;
-    anyVisible ||= rowVisible;
-  }
-  $("hero").hidden = query !== "";
-  document.body.classList.toggle("searching", query !== "");
-  $("empty").hidden = anyVisible;
-});
-
-// Top bar turns solid once you scroll down, so it stays readable.
-window.addEventListener("scroll", () => {
-  $("topbar").classList.toggle("solid", window.scrollY > 20);
-});
 
 // ---------- Video player ----------
 
@@ -401,10 +542,7 @@ const Player = {
     document.body.classList.remove("no-scroll");
     this.current = null;
     // Refresh progress bars, Continue watching and the banner (unless showing sample data).
-    if (currentRows.length) {
-      showRows(currentRows);
-      featureLatest();
-    }
+    if (currentRows.length) showRows(currentRows);
   },
 };
 
@@ -487,7 +625,6 @@ function showLibrary(data, { refreshHero = true } = {}) {
     showRetry("Almost there", "No videos yet", `Put some videos in "${data.folder}" (or in subfolders) and they'll show up here.`);
   } else {
     showRows(data.rows);
-    if (refreshHero) featureLatest();
   }
 }
 
@@ -503,7 +640,6 @@ async function start() {
   // No helper address yet: show the sample layout.
   if (!Api.isConfigured()) {
     showRows(SAMPLE_ROWS);
-    featureRandom();
     return;
   }
 
@@ -543,9 +679,8 @@ function updateProblem(error) {
 }
 
 // The ↻ button: look for newly added videos.
-$("refresh").addEventListener("click", async () => {
+async function refreshNow(button) {
   if (!Api.isConfigured() || !Api.pass) return;
-  const button = $("refresh");
   button.classList.add("spinning");
   try {
     const { data, changed } = await refreshLibrary();
@@ -563,7 +698,9 @@ $("refresh").addEventListener("click", async () => {
   } finally {
     button.classList.remove("spinning");
   }
-});
+}
+$("refresh").addEventListener("click", () => refreshNow($("refresh")));
+$("nav-refresh").addEventListener("click", () => refreshNow($("nav-refresh")));
 
 start();
 

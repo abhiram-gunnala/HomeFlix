@@ -6,7 +6,7 @@
   <!-- viewport-fit=cover lets the app use the whole screen on iPhones with a notch -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <!-- Colours the phone's status bar to match the app -->
-  <meta name="theme-color" content="#0f0f14">
+  <meta name="theme-color" content="#000000">
 
   <!-- Install as an app: name, icons, and "open full screen without the browser bar" -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -35,28 +35,50 @@
 </head>
 <body>
 
-  <!-- Top bar: app name and search box -->
+  <!-- Top bar (phones): app name and refresh -->
   <header class="topbar" id="topbar">
     <h1 id="app-name" class="logo">My Media</h1>
-    <input id="search" class="search" type="search" placeholder="Search videos" aria-label="Search videos">
     <button id="refresh" class="icon-btn" aria-label="Look for new videos" title="Look for new videos">↻</button>
   </header>
 
-  <!-- Big banner at the top: a featured video, or a message (sign in, errors) -->
-  <section class="hero" id="hero">
-    <div class="hero-content">
+  <!-- Tabs: a bar at the bottom on phones, a sidebar on tablets and computers -->
+  <nav class="nav" id="nav" aria-label="Main">
+    <p class="nav-logo" id="nav-logo">My Media</p>
+    <button class="nav-tab active" data-view="home" aria-label="Home"><span class="nav-icon">⌂</span><span class="nav-label">Home</span></button>
+    <button class="nav-tab" data-view="search" aria-label="Search"><span class="nav-icon">⌕</span><span class="nav-label">Search</span></button>
+    <button class="nav-tab" data-view="folders" aria-label="Folders"><span class="nav-icon">▦</span><span class="nav-label">Folders</span></button>
+    <button class="nav-tab nav-refresh" id="nav-refresh" aria-label="Look for new videos"><span class="nav-icon">↻</span><span class="nav-label">Refresh</span></button>
+  </nav>
+
+  <main class="main" id="main">
+    <!-- Messages: loading, errors, "no videos yet" -->
+    <section class="hero" id="hero" hidden>
       <p class="hero-tag" id="hero-tag"></p>
       <h2 class="hero-title" id="hero-title"></h2>
       <p class="hero-text" id="hero-text"></p>
       <div class="hero-buttons" id="hero-buttons"></div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Each OneDrive subfolder (Movies, Home Videos...) becomes one row in here -->
-  <main id="rows"></main>
+    <!-- Home: folder circles, Continue watching, and a grid of videos -->
+    <section class="view" id="view-home">
+      <div class="stories" id="stories" role="tablist" aria-label="Folders"></div>
+      <div id="continue"></div>
+      <div id="grids"></div>
+    </section>
 
-  <!-- Shown when a search finds nothing -->
-  <p id="empty" class="empty" hidden>No videos match your search.</p>
+    <!-- Search -->
+    <section class="view" id="view-search" hidden>
+      <input id="search" class="search" type="search" placeholder="Search your videos" aria-label="Search videos">
+      <div class="grid" id="search-results"></div>
+      <p id="empty" class="empty" hidden>No videos match your search.</p>
+    </section>
+
+    <!-- Folders -->
+    <section class="view" id="view-folders" hidden>
+      <h2 class="view-title">Folders</h2>
+      <div class="folder-list" id="folder-list"></div>
+    </section>
+  </main>
 
   <!-- Full-screen video player, hidden until you pick a video -->
   <div id="player" class="player" hidden>
