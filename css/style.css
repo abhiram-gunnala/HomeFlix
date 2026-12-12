@@ -1055,3 +1055,7 @@ body.no-scroll { overflow: hidden; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .tile:hover .tile-art, .card:hover .card-art { transform: none; }
 }
+
+/* ---------- No visible scroll bars anywhere: scrolling stays smooth and clean ---------- */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
