@@ -3,7 +3,7 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v18";
+const VERSION = "v20";
 const CACHE = `app-${VERSION}`;
 
 const APP_FILES = [
@@ -14,6 +14,7 @@ const APP_FILES = [
   "js/config.js",
   "js/api.js",
   "js/app.js",
+  "icons/logo.svg",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/apple-touch-icon.png",

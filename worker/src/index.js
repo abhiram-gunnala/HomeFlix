@@ -381,6 +381,49 @@ function toVideo(file, driveId) {
   };
 }
 
+// Posters: a picture (or PDF) next to a video with the same name, like "Inception.jpg"
+// for "Inception.mp4" ("Inception-poster.jpg" also works). OneDrive makes a preview image
+// of it, which we use as the cover. A "poster", "cover" or "folder" picture is the
+// folder's cover (and the poster when the folder holds just one video).
+const POSTER_EXT = ["jpg", "jpeg", "png", "webp", "gif", "heic", "pdf"];
+const FOLDER_COVER_NAMES = ["poster", "cover", "folder"];
+
+function baseName(name) {
+  return name.replace(/\.[^.]+$/, "").trim().toLowerCase();
+}
+
+function posterUrl(file) {
+  const t = file.thumbnails?.[0];
+  return t?.large?.url || t?.medium?.url || null;
+}
+
+function findPosters(files) {
+  const byName = new Map();
+  let cover = null;
+  for (const file of files) {
+    const ext = (file.name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
+    if (!file.file || isVideo(file) || !POSTER_EXT.includes(ext)) continue;
+    const url = posterUrl(file);
+    if (!url) continue;
+    const key = baseName(file.name).replace(/[\s._-]*(poster|cover)$/, "");
+    if (FOLDER_COVER_NAMES.includes(baseName(file.name))) cover = url;
+    else byName.set(key, url);
+  }
+  return { byName, cover };
+}
+
+// Videos in one folder, each with its poster if there is one.
+function videosIn(files, driveId) {
+  const { byName, cover } = findPosters(files);
+  const videos = files.filter(isVideo).map((f) => {
+    const video = toVideo(f, driveId);
+    video.poster = byName.get(video.title.trim().toLowerCase()) || null;
+    return video;
+  });
+  if (videos.length === 1 && !videos[0].poster && cover) videos[0].poster = cover;
+  return { videos: videos.sort(byTitle), cover };
+}
+
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true });
 
 // Rows: videos directly in Media first, then one row per subfolder (A–Z).
@@ -392,14 +435,14 @@ async function loadLibrary(env) {
   const driveId = media.parentReference.driveId;
   const children = await listChildren(driveId, media.id, env);
 
-  const loose = children.filter(isVideo).map((f) => toVideo(f, driveId)).sort(byTitle);
+  const loose = videosIn(children, driveId).videos;
   const folders = children.filter((item) => item.folder);
 
   const folderRows = await Promise.all(
     folders.map(async (folder) => {
       const files = await listChildren(driveId, folder.id, env);
-      const videos = files.filter(isVideo).map((f) => toVideo(f, driveId)).sort(byTitle);
-      return { name: folder.name, videos };
+      const { videos, cover } = videosIn(files, driveId);
+      return { name: folder.name, videos, cover };
     })
   );
 
