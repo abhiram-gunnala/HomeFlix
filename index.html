@@ -34,14 +34,15 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <!-- ?v=27: change together with VERSION in sw.js, so every phone loads the same version of all files -->
-  <link rel="stylesheet" href="css/style.css?v=27">
+  <!-- ?v=28: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body>
 
   <!-- Top bar (phones): app name and refresh -->
   <header class="topbar" id="topbar">
     <h1 class="logo"><img class="logo-mark" src="icons/logo.svg" width="34" height="34" alt=""><span id="app-name">My Media</span></h1>
+    <button id="profile-btn" class="icon-btn profile-btn" type="button" hidden><span class="avatar-slot"></span></button>
     <button id="refresh" class="icon-btn" aria-label="Look for new videos" title="Look for new videos" data-icon="refresh"></button>
   </header>
 
@@ -52,6 +53,7 @@
     <button class="nav-tab active" data-view="home" aria-label="Home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></button>
     <button class="nav-tab" data-view="search" aria-label="Search"><span class="nav-icon" data-icon="search"></span><span class="nav-label">Search</span></button>
     <button class="nav-tab" data-view="folders" aria-label="Galleries"><span class="nav-icon" data-icon="folders"></span><span class="nav-label">Galleries</span></button>
+    <button class="nav-tab nav-profile" id="nav-profile" type="button" hidden><span class="nav-icon avatar-slot"></span><span class="nav-label">Profile</span></button>
     <button class="nav-tab nav-refresh" id="nav-refresh" aria-label="Look for new videos"><span class="nav-icon" data-icon="refresh"></span><span class="nav-label">Refresh</span></button>
   </nav>
 
@@ -143,12 +145,25 @@
     </form>
   </div>
 
+  <!-- "Who's watching?": each person has their own Continue watching and progress -->
+  <div id="who" class="pin who" role="dialog" aria-labelledby="who-heading" hidden>
+    <div class="pin-box who-box">
+      <button id="who-close" class="sheet-x who-close" type="button" aria-label="Close" data-icon="close" hidden></button>
+      <h2 id="who-heading">Who's watching?</h2>
+      <div id="who-list" class="who-list"></div>
+      <p id="who-error" class="pin-error" role="alert"></p>
+      <button id="who-add" class="btn btn-ghost who-add" type="button" hidden>Add profile</button>
+      <button id="who-edit" class="btn btn-ghost who-edit" type="button">Edit names</button>
+    </div>
+  </div>
+
   <!-- Small message that pops up at the bottom -->
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js?v=27"></script>
-  <script src="js/api.js?v=27"></script>
-  <script src="js/app.js?v=27"></script>
+  <script src="js/config.js?v=28"></script>
+  <script src="js/api.js?v=28"></script>
+  <script src="js/state.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 </body>
 </html>

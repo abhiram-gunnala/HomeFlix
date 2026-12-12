@@ -136,7 +136,7 @@ function continueWatching(rows) {
       const progress = Player.progressOf(video);
       return progress > 0.02 && progress < 0.95;
     })
-    .sort((a, b) => (Player.savedPosition(b).at || 0) - (Player.savedPosition(a).at || 0))
+    .sort((a, b) => (Player.savedPosition(b)?.at || 0) - (Player.savedPosition(a)?.at || 0))
     .slice(0, 20);
 }
 
@@ -343,13 +343,15 @@ function renderContinueCard(video) {
   };
   menu.append(
     item("Remove from Continue watching", () => {
-      localStorage.removeItem(`pos:${video.id}`);
+      Progress.set(video, { ...(Progress.get(video) || {}), hidden: true });
+      Progress.push({ force: true });
       showToast("Removed from Continue watching.");
     }),
     item("Mark as watched", () => {
       const saved = Player.savedPosition(video);
       const total = saved?.duration || video.duration || 1;
-      localStorage.setItem(`pos:${video.id}`, JSON.stringify({ seconds: total, duration: total, at: Date.now() }));
+      Progress.set(video, { s: total, d: total, done: true });
+      Progress.push({ force: true });
       showToast("Marked as watched.");
     })
   );
@@ -600,9 +602,11 @@ const Player = {
   startOver: false, // you chose "Start over", so a small position may replace a big one
   recoveries: 0,    // how many times this video was reloaded after an error
 
-  // Where you stopped, saved on this device: { seconds, duration, at }.
+  // Where this profile stopped: { seconds, duration, at } (null if never, or removed).
   savedPosition(video) {
-    return JSON.parse(localStorage.getItem(`pos:${video.id}`) || "null");
+    const entry = Progress.get(video);
+    if (!entry || entry.hidden || !(entry.d > 0)) return null;
+    return { seconds: entry.done ? entry.d : entry.s, duration: entry.d, at: entry.at };
   },
 
   progressOf(video) {
@@ -824,10 +828,9 @@ const Player = {
     if (!this.current || !this.ready || !(element.duration > 0)) return;
     const saved = this.savedPosition(this.current);
     if (saved && saved.seconds > 30 && element.currentTime < 5 && !this.startOver) return;
-    localStorage.setItem(
-      `pos:${this.current.id}`,
-      JSON.stringify({ seconds: element.currentTime, duration: element.duration, at: Date.now() })
-    );
+    const done = element.currentTime >= element.duration - 1;
+    Progress.set(this.current, { s: element.currentTime, d: element.duration, ...(done ? { done: true } : {}) });
+    Progress.push(); // sends at most every 2 minutes while playing
   },
 
   close() {
@@ -838,6 +841,7 @@ const Player = {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
     this.save();
+    Progress.push({ force: true });
     clearInterval(this.saveTimer);
     $("tap-play").hidden = true;
     const element = $("player-video");
@@ -898,6 +902,7 @@ $("player-video").addEventListener("ended", () => {
   element.addEventListener("pause", () => {
     clearInterval(Player.saveTimer);
     Player.save();
+    Progress.push({ force: true }); // paused: share your place with your other devices now
   });
   element.addEventListener("seeked", () => Player.save());
   document.addEventListener("visibilitychange", () => {
@@ -946,14 +951,16 @@ function sheetItems(container, items) {
   );
 }
 
-function castOptions(element, { link = null, busy = false, error = "" } = {}) {
+function castOptions(element, { link = null, busy = false, error = "", retry = null } = {}) {
   return [
     {
       id: "cast-vlc",
       icon: "cast",
       label: "Chromecast",
-      hint: error || (busy ? "Getting the link…" : "Opens in VLC, then tap its cast button"),
-      href: link ? `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}` : "",
+      hint: error ? `${error} Tap to try again.` : busy ? "Getting the link…" : "Opens in VLC, then tap its cast button",
+      // After a failure the row is a button that tries again.
+      href: error ? undefined : link ? `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}` : "",
+      onClick: error ? retry : undefined,
       busy,
     },
     {
@@ -984,22 +991,28 @@ $("player-cast").addEventListener("click", async () => {
   sheet.hidden = !sheet.hidden;
   if (sheet.hidden) return;
   const list = $("cast-list");
-  sheetItems(list, castOptions(element, { busy: true }));
-  try {
-    const link = await Api.directUrl(video);
-    if (sheet.hidden || Player.current !== video) return;
-    sheetItems(list, castOptions(element, { link }));
-    element.pause();
-  } catch (error) {
-    sheetItems(list, castOptions(element, { error: `Couldn't get the link: ${error.message}` }));
-  }
+  const load = async () => {
+    sheetItems(list, castOptions(element, { busy: true }));
+    try {
+      const link = await Api.directUrl(video);
+      if (sheet.hidden || Player.current !== video) return;
+      sheetItems(list, castOptions(element, { link }));
+      element.pause();
+    } catch (error) {
+      if (sheet.hidden || Player.current !== video) return;
+      sheetItems(list, castOptions(element, { error: `Couldn't get the link: ${error.message}.`, retry: load }));
+    }
+  };
+  load();
 });
 $("cast-close").addEventListener("click", () => ($("cast-sheet").hidden = true));
 $("player-video").addEventListener("error", () => {
   if (Player.current && $("player-video").getAttribute("src")) Player.handleError(Player.current);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("player").hidden) Player.close();
+  if (event.key !== "Escape" || $("player").hidden) return;
+  if (!$("cast-sheet").hidden) $("cast-sheet").hidden = true; // close the sheet first
+  else Player.close();
 });
 
 // ---------- Start-up ----------
@@ -1057,6 +1070,154 @@ function askForPin(message = "") {
   });
 }
 
+// ---------- "Who's watching?" ----------
+
+function avatar(profile, className = "avatar") {
+  const element = document.createElement("span");
+  element.className = className;
+  element.style.background = gradientFor(profile.id + profile.name);
+  element.textContent = (profile.name || "?").trim().charAt(0).toUpperCase();
+  element.setAttribute("aria-hidden", "true");
+  return element;
+}
+
+function updateProfileButtons() {
+  const current = Progress.profiles.find((p) => p.id === Progress.profile);
+  for (const id of ["profile-btn", "nav-profile"]) {
+    const button = $(id);
+    button.hidden = Progress.profiles.length < 2 || !current;
+    if (!current) continue;
+    button.querySelector(".avatar-slot").replaceChildren(avatar(current, "avatar avatar-small"));
+    button.setAttribute("aria-label", `Watching as ${current.name}. Switch profile`);
+    button.title = `Watching as ${current.name}`;
+  }
+}
+
+function nameInput(id, value = "") {
+  const input = document.createElement("input");
+  input.className = "who-input";
+  input.maxLength = 20;
+  input.value = value;
+  input.placeholder = "Name";
+  input.dataset.id = id;
+  input.setAttribute("aria-label", "Name");
+  return input;
+}
+
+// Show the picker and wait for a choice. canClose = there's already a profile.
+function chooseProfile({ canClose = false } = {}) {
+  return new Promise((resolve) => {
+    const list = $("who-list");
+    let editing = false;
+    const finish = (id) => {
+      $("who").hidden = true;
+      document.removeEventListener("keydown", onKey);
+      resolve(id);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape" && canClose && !editing) finish(null);
+    };
+    document.addEventListener("keydown", onKey);
+    $("who-close").hidden = !canClose;
+    $("who-close").onclick = () => finish(null);
+
+    const draw = () => {
+      list.replaceChildren();
+      list.classList.toggle("editing", editing);
+      $("who-error").textContent = "";
+      $("who-heading").textContent = editing ? "Edit names" : "Who's watching?";
+      $("who-edit").textContent = editing ? "Save" : "Edit names";
+      $("who-add").hidden = !editing || Progress.profiles.length >= 6;
+      if (editing) {
+        for (const profile of Progress.profiles) list.append(nameInput(profile.id, profile.name));
+        return;
+      }
+      for (const profile of Progress.profiles) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "who-item";
+        if (profile.id === Progress.profile) button.setAttribute("aria-current", "true");
+        const name = document.createElement("span");
+        name.className = "who-name";
+        name.textContent = profile.name;
+        button.append(avatar(profile, "avatar avatar-big"), name);
+        button.addEventListener("click", () => finish(profile.id));
+        list.append(button);
+      }
+    };
+
+    $("who-add").onclick = () => {
+      const used = new Set([...list.querySelectorAll("input")].map((i) => i.dataset.id));
+      const id = ["p1", "p2", "p3", "p4", "p5", "p6"].find((x) => !used.has(x));
+      if (!id) return;
+      const input = nameInput(id);
+      list.append(input);
+      input.focus();
+      if (used.size + 1 >= 6) $("who-add").hidden = true;
+    };
+
+    $("who-edit").onclick = async () => {
+      if (!editing) {
+        editing = true;
+        return draw();
+      }
+      const profiles = [...list.querySelectorAll("input")]
+        .map((input) => ({ id: input.dataset.id, name: input.value.trim() }))
+        .filter((p) => p.name);
+      if (!profiles.length) return;
+      $("who-edit").disabled = true;
+      try {
+        Progress.profiles = (await Api.saveProfiles(profiles)).profiles;
+        localStorage.setItem("profiles", JSON.stringify(Progress.profiles));
+        editing = false;
+        draw();
+        updateProfileButtons();
+      } catch (error) {
+        $("who-error").textContent = error instanceof TypeError ? "Couldn't reach the helper. Try again." : error.message;
+      } finally {
+        $("who-edit").disabled = false;
+      }
+    };
+
+    draw();
+    $("who").hidden = false;
+    list.querySelector("button")?.focus();
+  });
+}
+
+// Make sure a profile is picked (asks only when there are two or more).
+async function ensureProfile() {
+  await Progress.loadProfiles();
+  if (!Progress.profiles.some((p) => p.id === Progress.profile)) {
+    const id = Progress.profiles.length >= 2 ? await chooseProfile() : Progress.profiles[0]?.id || "p1";
+    localStorage.setItem("profile", id);
+  }
+  updateProfileButtons();
+}
+
+function redrawProgress() {
+  if (currentRows.length) showRows(currentRows);
+}
+
+async function switchProfile() {
+  const id = await chooseProfile({ canClose: true });
+  if (!id || id === Progress.profile) return;
+  await Progress.push({ force: true }); // finish sending the old profile's changes
+  localStorage.setItem("profile", id);
+  updateProfileButtons();
+  redrawProgress();
+  if (await Progress.pull({ force: true })) redrawProgress();
+  showToast(`Watching as ${Progress.profileName()}.`);
+}
+$("profile-btn").addEventListener("click", switchProfile);
+$("nav-profile").addEventListener("click", switchProfile);
+
+// Back in the app: pick up places saved on your other devices.
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || Player.current) return;
+  if (await Progress.pull()) redrawProgress();
+});
+
 // ---------- Start-up ----------
 
 // The list from last time is saved on this device, so the app opens instantly.
@@ -1099,8 +1260,16 @@ async function start() {
   }
 
   if (!Api.pass) await askForPin();
+  try {
+    await ensureProfile();
+  } catch (error) {
+    if (error.status === 401) return pinLost();
+  }
 
   const cached = cachedLibrary();
+  if (cached?.rows) Progress.migrate(cached.rows);
+  // Places saved on your other devices (in the background; redraw if anything changed).
+  Progress.pull({ force: true }).then((changed) => changed && redrawProgress());
   if (cached) {
     showLibrary(cached);
   } else {
@@ -1110,6 +1279,7 @@ async function start() {
 
   try {
     const { data, changed } = await refreshLibrary();
+    if (data.rows) Progress.migrate(data.rows);
     // Only redraw if something changed (and you're not in the middle of a search).
     if (!cached || (changed && !$("search").value)) showLibrary(data, { refreshHero: !cached });
   } catch (error) {

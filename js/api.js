@@ -64,6 +64,29 @@ const Api = {
     return data;
   },
 
+  // A JSON call to the helper with the pass. Errors carry .status (401 = PIN needed).
+  async call(path, { method = "GET", body } = {}) {
+    const response = await fetchWithTimeout(`${this.base()}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${this.pass}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      keepalive: method === "POST",
+    }, 10000);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.error || `Helper error ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  },
+
+  // "Who's watching?" names, and each person's saved places.
+  profiles() { return this.call("/api/profiles"); },
+  saveProfiles(profiles) { return this.call("/api/profiles", { method: "POST", body: { profiles } }); },
+  loadState(profile) { return this.call(`/api/state?p=${encodeURIComponent(profile)}`); },
+  saveState(body) { return this.call("/api/state", { method: "POST", body }); },
+
   // The player uses this link. The helper checks the pass and sends the player on
   // to OneDrive's temporary video link.
   streamUrl(video) {
