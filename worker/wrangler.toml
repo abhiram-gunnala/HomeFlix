@@ -1,14 +1,19 @@
 # Settings for the free Cloudflare Worker that reads your OneDrive for the app.
-# Nothing secret goes in this file. Secrets are added with "npx wrangler secret put".
+# Nothing secret goes in this file. Secrets are added in the Cloudflare dashboard
+# (Settings → Variables and Secrets, type "Secret") or with "npx wrangler secret put".
+#
+# Cloudflare deploys this folder automatically when "worker/" changes on the main branch
+# (Workers Builds, root directory /worker).
 
 name = "homeflix"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 # Small free key-value storage. It keeps your Microsoft login token between requests.
-# Wrangler creates it for you on the first deploy.
+# The id is the "TOKENS" namespace in your Cloudflare account (not a secret).
 [[kv_namespaces]]
 binding = "TOKENS"
+id = "fc32d668e9ed4a62ae249a5e688deb0c"
 
 [vars]
 # Who may call this helper: your GitHub Pages site and Live Server on your PC.
