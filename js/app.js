@@ -289,27 +289,29 @@ const Player = {
     element.onloadedmetadata = () => {
       if (saved && saved.seconds < element.duration - 10) element.currentTime = saved.seconds;
     };
+    // Phones: play full screen. On iPhone, a video without "playsinline" opens in the
+    // built-in full-screen player by itself when play() starts (calling
+    // webkitEnterFullscreen before the video has loaded throws an error on iOS).
+    const phone = window.matchMedia("(max-width: 600px), (max-height: 500px)").matches;
+    element.playsInline = !(phone && IS_IOS);
     element.src = Api.streamUrl(video);
+    if (phone && !IS_IOS) element.requestFullscreen?.().catch(() => {}); // Android
 
-    // Phones: go straight to full screen. This must happen right after the tap.
-    if (window.matchMedia("(max-width: 600px), (max-height: 500px)").matches) {
-      if (element.webkitEnterFullscreen) element.webkitEnterFullscreen(); // iPhone
-      else element.requestFullscreen?.().catch(() => {});                // Android
-    }
+    // Save the position every 5 seconds while it plays.
+    clearInterval(this.saveTimer);
+    this.saveTimer = setInterval(() => this.save(), 5000);
 
     try {
       await element.play();
     } catch (error) {
-      // NotAllowedError = the browser wants a tap before playing. The controls are there for that.
-      if (error.name !== "NotAllowedError") {
+      // NotAllowedError = the browser wants a tap first (the controls are there for that).
+      // Loading problems are handled by the video's "error" event.
+      if (!["NotAllowedError", "NotSupportedError", "AbortError"].includes(error.name)) {
         console.error(error);
         showToast("Couldn't play this video. Check your connection and try again.");
       }
     }
 
-    // Save the position every 5 seconds while it plays.
-    clearInterval(this.saveTimer);
-    this.saveTimer = setInterval(() => this.save(), 5000);
   },
 
   // The video failed to load. Find out why: a problem getting the file, or a format
@@ -348,9 +350,17 @@ const Player = {
     element.pause();
     element.hidden = true;
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    const known = IOS_UNPLAYABLE.includes(video.ext) ? `.${video.ext} files` : "this video's format";
-    $("player-fallback-text").textContent =
-      message || `${IS_IOS ? "iPhone and iPad" : "This browser"} can't play ${known} here. MP4 (H.264) works best.`;
+    let text = message;
+    if (!text && IOS_UNPLAYABLE.includes(video.ext)) {
+      text = `${IS_IOS ? "iPhone and iPad" : "This browser"} can't play .${video.ext} files here. MP4 (H.264) works best.`;
+    } else if (!text) {
+      // Say exactly what the player reported, so the cause can be found.
+      const err = element.error;
+      const kinds = { 1: "stopped", 2: "network problem", 3: "couldn't decode the video", 4: "file or format not supported" };
+      const detail = err ? `error ${err.code}: ${kinds[err.code] || "unknown"}${err.message ? ` (${err.message})` : ""}` : "unknown error";
+      text = `This video wouldn't play (${detail}). Try VLC below, or send this message to your developer.`;
+    }
+    $("player-fallback-text").textContent = text;
     const vlc = $("player-vlc");
     vlc.onclick = null;
     if (link) {
@@ -377,6 +387,10 @@ const Player = {
   },
 
   close() {
+    // Leave full screen first, so the screen underneath (e.g. the PIN box) can be tapped.
+    const video = $("player-video");
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
     this.save();
     clearInterval(this.saveTimer);
     const element = $("player-video");
