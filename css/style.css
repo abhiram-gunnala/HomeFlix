@@ -15,6 +15,12 @@
   --hover: #ffffff10;
   --divider: #ffffff1a;
   --tabbar-bg: rgba(18, 18, 24, 0.78);
+  /* Liquid Glass: see-through frosted panels with a thin light edge */
+  --glass: rgba(36, 33, 48, 0.52);
+  --glass-strong: rgba(36, 33, 48, 0.66);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-blur: blur(26px) saturate(180%);
   --story-ring: #2e2e3a;
   --main-bg: #efeaff;      /* main button (Unlock, Resume…) */
   --main-fg: #1d1840;
@@ -63,6 +69,10 @@
     --hover: #23202c0a;
     --divider: #23202c14;
     --tabbar-bg: rgba(250, 248, 253, 0.82);
+    --glass: rgba(255, 255, 255, 0.5);
+    --glass-strong: rgba(255, 255, 255, 0.64);
+    --glass-line: rgba(255, 255, 255, 0.75);
+    --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.9);
     --story-ring: #e7e1f0;
     --main-bg: #d9cffd;      /* pastel lavender button with dark text */
     --main-fg: #241c52;
@@ -163,21 +173,34 @@ button { font: inherit; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Phones: a menu that slides in from the left (like iPhone apps) ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 0.5px solid var(--glass-line);
+}
 .menu-btn { margin-left: -8px; margin-right: -4px; flex: 0 0 auto; }
 .topbar .logo { flex: 1; font-size: 28px; }
 .topbar .icon-btn:not(.menu-btn) { margin-left: 0; }
 .nav {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: calc(8px + var(--safe-top)) auto calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
   z-index: 40;
-  width: min(290px, 82vw);
+  width: min(290px, 80vw);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: calc(18px + var(--safe-top)) 12px calc(16px + var(--safe-bottom)) calc(12px + var(--safe-left));
-  background: var(--surface);
-  box-shadow: 0 0 40px #0006;
-  transform: translateX(-105%);
+  padding: 18px 12px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 28px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shine), 0 20px 50px #0005;
+  transform: translateX(calc(-100% - 20px));
   transition: transform .28s cubic-bezier(.2, .8, .2, 1);
   visibility: hidden;
 }
@@ -186,7 +209,7 @@ button { font: inherit; }
   position: fixed;
   inset: 0;
   z-index: 39;
-  background: #0007;
+  background: #0004;
   opacity: 0;
   pointer-events: none;
   transition: opacity .28s;
@@ -745,10 +768,12 @@ button { font: inherit; }
   flex-direction: column;
   padding: 8px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(14px + var(--safe-left));
   border-radius: 20px 20px 0 0;
-  background: #1d1c25f2;
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
-  box-shadow: 0 -10px 40px #0009;
+  background: rgba(36, 33, 48, 0.6); /* the player is always dark */
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -10px 40px #0008;
   transform: translateX(-50%);
   animation: sheet-up 0.22s ease-out;
 }
@@ -931,6 +956,9 @@ body.no-scroll { overflow: hidden; }
     visibility: visible;
     transition: none;
     box-shadow: none;
+    border: none;
+    border-radius: 0;
+    background: var(--glass);
     z-index: 20;
     inset: 0 auto 0 0;
     width: var(--sidebar-w);
