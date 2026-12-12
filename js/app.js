@@ -12,7 +12,7 @@ const SAMPLE_ROWS = [
 const ICONS = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-  folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  folders: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
@@ -21,6 +21,20 @@ const ICONS = {
   check: '<path d="M5 12l5 5 9-10"/>',
   cast: '<path d="M3 17a4 4 0 0 1 4 4M3 13a8 8 0 0 1 8 8M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6"/><circle cx="3.5" cy="20.5" r=".5" fill="currentColor"/>',
 };
+// A picture above the Resume / Up next buttons: the poster (tall) or video picture (wide).
+function setPanelArt(element, video) {
+  const url = video.poster || video.thumbnail;
+  element.hidden = !url;
+  element.classList.toggle("wide", !video.poster);
+  element.style.backgroundImage = url ? `url("${url}")` : "";
+}
+
+// A button's content: an icon and a label.
+function setButton(element, iconName, text) {
+  element.innerHTML = icon(iconName);
+  element.append(document.createTextNode(text));
+}
+
 function icon(name) {
   return `<svg class="svg-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
 }
@@ -152,8 +166,10 @@ function minutesLeft(video) {
 function renderArt(video, className) {
   const art = document.createElement("div");
   art.className = className;
-  if (video.thumbnail) {
-    art.style.backgroundImage = `url("${video.thumbnail}"), ${gradientFor(video.title)}`;
+  // Grid tiles show the poster if there is one; wide cards prefer the video's own picture.
+  const picture = className === "cw-art" ? video.thumbnail || video.poster : video.poster || video.thumbnail;
+  if (picture) {
+    art.style.backgroundImage = `url("${picture}"), ${gradientFor(video.title)}`;
   } else {
     art.style.background = gradientFor(video.title);
   }
@@ -299,15 +315,20 @@ function renderContinueCard(video) {
 
 function renderGrid(videos, row) {
   const grid = document.createElement("div");
-  grid.className = "grid";
+  // Posters are tall: if any video here has one, show the whole grid as tall covers.
+  grid.className = videos.some((video) => video.poster) ? "grid grid-posters" : "grid";
   grid.append(...videos.map((video) => renderTile(video, row)));
   return grid;
 }
 
-// First thumbnail in a folder, for its circle and the Folders list.
+// A gallery's cover, for its circle and the Galleries list: its "poster"/"cover" picture,
+// else the first poster, else the first video picture.
+function coverUrl(row) {
+  return row.cover || row.videos.find((v) => v.poster)?.poster || row.videos.find((v) => v.thumbnail)?.thumbnail || null;
+}
 function coverOf(row) {
-  const withThumb = row.videos.find((video) => video.thumbnail);
-  return withThumb ? `url("${withThumb.thumbnail}"), ${gradientFor(row.name)}` : gradientFor(row.name);
+  const url = coverUrl(row);
+  return url ? `url("${url}"), ${gradientFor(row.name)}` : gradientFor(row.name);
 }
 
 // Round folder buttons at the top, like stories. "All" first.
@@ -412,7 +433,7 @@ function drawFolders() {
       pic.style.background = coverOf(row);
       pic.style.backgroundSize = "cover";
       pic.style.backgroundPosition = "center";
-      if (!row.videos.some((v) => v.thumbnail)) pic.textContent = iconFor(row.name);
+      if (!coverUrl(row)) pic.textContent = iconFor(row.name);
       const text = document.createElement("span");
       text.className = "folder-text";
       const name = document.createElement("strong");
@@ -468,7 +489,7 @@ function showView(view) {
 
 for (const tab of document.querySelectorAll(".nav-tab[data-view]")) {
   tab.addEventListener("click", () => {
-    // Tapping Home again shows all folders, like going back to the top of a feed.
+    // Tapping Home again shows all galleries, like going back to the top of a feed.
     if (tab.dataset.view === "home" && currentView === "home") currentFolder = null;
     showView(tab.dataset.view);
   });
@@ -504,10 +525,11 @@ function setHero({ tag = "", title, text = "", buttons = [] }) {
   $("hero-title").textContent = title;
   $("hero-text").textContent = text;
   $("hero-buttons").replaceChildren(
-    ...buttons.map(({ label, style, onClick }) => {
+    ...buttons.map(({ label, icon: iconName, style, onClick }) => {
       const button = document.createElement("button");
       button.className = `btn ${style}`;
-      button.textContent = label;
+      if (iconName) setButton(button, iconName, label);
+      else button.textContent = label;
       button.addEventListener("click", onClick);
       return button;
     })
@@ -572,7 +594,9 @@ const Player = {
       if (resume) return this.start(video, saved.seconds);
       element.removeAttribute("src");
       element.hidden = true;
-      $("resume-from").textContent = `Resume from ${formatDuration(saved.seconds)}`;
+      setButton($("resume-from"), "play", `Resume from ${formatDuration(saved.seconds)}`);
+      setPanelArt($("resume-art"), video);
+      $("resume-title").textContent = video.title;
       $("resume-from").onclick = () => this.start(video, saved.seconds);
       $("start-over").onclick = () => this.start(video, 0, { startOver: true });
       $("resume-choice").hidden = false;
@@ -685,10 +709,10 @@ const Player = {
     vlc.onclick = null;
     if (link) {
       vlc.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(link)}`;
-      vlc.textContent = "▶ Open in VLC";
+      setButton(vlc, "play", "Open in VLC");
     } else {
       vlc.href = "#";
-      vlc.textContent = "↻ Try again";
+      setButton(vlc, "refresh", "Try again");
       vlc.onclick = (event) => {
         event.preventDefault();
         this.open(video);
@@ -709,9 +733,13 @@ const Player = {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     $("player-video").hidden = true;
     $("upnext-title").textContent = next.title;
+    setPanelArt($("upnext-art"), next);
     $("upnext").hidden = false;
     let seconds = 5;
-    const tick = () => ($("upnext-count").textContent = `Starting in ${seconds}…`);
+    const tick = () => {
+      $("upnext-count").textContent = `Starting in ${seconds}…`;
+      $("upnext-play").style.setProperty("--fill", `${((5 - seconds) / 5) * 100}%`);
+    };
     tick();
     this.upNext = setInterval(() => {
       seconds -= 1;
@@ -729,6 +757,7 @@ const Player = {
   },
 
   cancelUpNext() {
+    $("upnext-play").style.removeProperty("--fill");
     clearInterval(this.upNext);
     this.upNext = null;
     $("upnext").hidden = true;
@@ -878,7 +907,7 @@ function showRetry(tag, title, text) {
     tag,
     title,
     text,
-    buttons: [{ label: "↻ Try again", style: "btn-ghost", onClick: () => location.reload() }],
+    buttons: [{ label: "Try again", icon: "refresh", style: "btn-ghost", onClick: () => location.reload() }],
   });
 }
 
