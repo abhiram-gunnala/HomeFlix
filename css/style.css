@@ -1122,3 +1122,11 @@ body.no-scroll { overflow: hidden; }
 .search { width: calc(100% - 50px - var(--safe-left)); }
 .logo-btn { position: relative; } .logo-btn::after { content: ""; position: absolute; inset: -5px; } /* 44px tap area */
 .topbar .logo { overflow: visible; } /* let the tap area reach outside the logo */
+
+/* Like the Claude app: only the menu lines at the top left; the logo sits at the top of the menu */
+.topbar .logo { position: absolute; }
+.topbar .menu-btn { margin: 0; }
+.nav .nav-mark, .nav .nav-mark[hidden] { display: block !important; width: 40px; height: 40px; margin: 0 12px 18px; border-radius: 11px; }
+.stories { padding-left: calc(60px + var(--safe-left)); }
+.view-title, .search { margin-left: calc(52px + var(--safe-left)) !important; }
+.search { width: calc(100% - 52px - var(--safe-left)); }
