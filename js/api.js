@@ -69,6 +69,15 @@ const Api = {
     return `${this.base()}/api/stream?${params}`;
   },
 
+  // Pictures (posters, covers, video pictures) come through the helper and need the pass.
+  picture(url) {
+    if (!url) return null;
+    const link = new URL(url);
+    // Always ask our own helper address (the one the app is set up with).
+    if (link.pathname.endsWith("/api/thumb")) return `${this.base()}/api/thumb${link.search}&t=${encodeURIComponent(this.pass || "")}`;
+    return url;
+  },
+
   // OneDrive's direct link to the file (valid about an hour), for other apps like VLC.
   async directUrl(video) {
     const response = await fetchWithTimeout(`${this.streamUrl(video)}&format=json`, {}, 10000);

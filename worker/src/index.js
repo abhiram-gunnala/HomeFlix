@@ -26,6 +26,7 @@ export default {
     // A per-request view of env, so calls in this request can share one token refresh.
     const env = Object.create(baseEnv);
     env.tokenRefresh = null;
+    env.origin = url.origin; // the helper's own address, for picture links
     let cors = {};
 
     try {
@@ -44,6 +45,9 @@ export default {
         case "/api/library":
           await requirePass(request.headers.get("Authorization")?.replace("Bearer ", ""), env);
           return json(await loadLibrary(env), cors);
+        case "/api/thumb":
+          await requirePass(url.searchParams.get("t"), env);
+          return await thumb(url, env);
         case "/api/stream":
           await requirePass(url.searchParams.get("t"), env);
           return await stream(url, env, cors);
@@ -377,7 +381,7 @@ function toVideo(file, driveId) {
     duration: file.video?.duration ? Math.round(file.video.duration / 1000) : null, // seconds
     added: file.createdDateTime || null,
     fourCC: file.video?.fourCC || null, // e.g. "hev1" HEVC that iPhone can't play in the browser
-    thumbnail: file.thumbnails?.[0]?.large?.url ?? null,
+    thumbnail: null, // filled in by videosIn (a helper link)
   };
 }
 
@@ -392,9 +396,35 @@ function baseName(name) {
   return name.replace(/\.[^.]+$/, "").trim().toLowerCase();
 }
 
-function posterUrl(file) {
-  const t = file.thumbnails?.[0];
-  return t?.large?.url || t?.medium?.url || null;
+// Pictures go through the helper (/api/thumb): OneDrive's own picture links point to
+// hosts the app may not load, and they expire. The link is signed, so it only works
+// for pictures this helper listed (from the Media folder).
+function hasPicture(file) {
+  return Boolean(file?.thumbnails?.length);
+}
+
+async function pictureUrl(file, driveId, env) {
+  if (!hasPicture(file)) return null;
+  const params = new URLSearchParams({ id: file.id, drive: driveId, s: await sign(`thumb|${driveId}|${file.id}`, env) });
+  return `${env.origin}/api/thumb?${params}`;
+}
+
+async function thumb(url, env) {
+  const id = url.searchParams.get("id");
+  const drive = url.searchParams.get("drive");
+  if (!/^[\w!.~=-]{1,400}$/.test(id || "") || !/^[\w!.~=-]{1,400}$/.test(drive || "")) throw httpError(400, "Bad picture id");
+  if (!(await sameText(url.searchParams.get("s") || "", await sign(`thumb|${drive}|${id}`, env)))) throw httpError(404, "Picture not found");
+  const response = await fetch(`${GRAPH}/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/thumbnails/0/large/content`, {
+    headers: { Authorization: `Bearer ${await getAccessToken(env)}` },
+  });
+  if (!response.ok) throw httpError(404, "Picture not found");
+  return new Response(response.body, {
+    headers: {
+      "Content-Type": response.headers.get("Content-Type") || "image/jpeg",
+      "Cache-Control": "private, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 // In a gallery (folder) called "From":
@@ -412,34 +442,45 @@ function findPosters(files, folderName = "") {
   const byName = new Map();
   let cover = null;
   let galleryPoster = null;
+  let firstVideoCover = null; // "<video>_cover.png", used for the gallery if it has no cover
   const folder = escapeRegex(folderName.trim().toLowerCase());
   const isCover = folder ? new RegExp(`^${folder}(${SEP}cover)?$`) : null;
   const isGalleryPoster = folder ? new RegExp(`^${folder}${SEP}poster$`) : null;
   for (const file of files) {
     const ext = (file.name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
     if (!file.file || isVideo(file) || !POSTER_EXT.includes(ext)) continue;
-    const url = posterUrl(file);
-    if (!url) continue;
+    if (!hasPicture(file)) continue;
     const base = baseName(file.name);
-    if (FOLDER_COVER_NAMES.includes(base) || isCover?.test(base)) cover = url;
-    else if (isGalleryPoster?.test(base)) galleryPoster = url;
-    else byName.set(base.replace(new RegExp(`${SEP}(poster|cover)$`), ""), url);
+    if (FOLDER_COVER_NAMES.includes(base) || isCover?.test(base)) cover = file;
+    else if (isGalleryPoster?.test(base)) galleryPoster = file;
+    else {
+      const key = base.replace(new RegExp(`${SEP}(poster|cover)$`), "");
+      const isVideoCover = new RegExp(`${SEP}cover$`).test(base);
+      if (isVideoCover) firstVideoCover ||= file;
+      // A "_poster" picture wins over a "_cover" one for the same video.
+      if (!byName.has(key) || !isVideoCover) byName.set(key, file);
+    }
   }
-  return { byName, cover, galleryPoster };
+  return { byName, cover: cover || firstVideoCover, galleryPoster };
 }
 
 // Videos in one folder, each with its poster if there is one.
-function videosIn(files, driveId, folderName) {
+async function videosIn(files, driveId, folderName, env) {
   const { byName, cover, galleryPoster } = findPosters(files, folderName);
-  const videos = files.filter(isVideo).map((f) => {
-    const video = toVideo(f, driveId);
-    const title = video.title.trim().toLowerCase();
-    const sameAsFolder = title === folderName?.trim().toLowerCase() ? cover : null;
-    video.poster = byName.get(title) || sameAsFolder || galleryPoster || null;
-    return video;
-  });
-  if (videos.length === 1 && !videos[0].poster && cover) videos[0].poster = cover;
-  return { videos: videos.sort(byTitle), cover: cover || galleryPoster || null };
+  const videoFiles = files.filter(isVideo);
+  const videos = await Promise.all(
+    videoFiles.map(async (f) => {
+      const video = toVideo(f, driveId);
+      const title = video.title.trim().toLowerCase();
+      const sameAsFolder = title === folderName?.trim().toLowerCase() ? cover : null;
+      let posterFile = byName.get(title) || sameAsFolder || galleryPoster || null;
+      if (!posterFile && cover && videoFiles.length === 1) posterFile = cover;
+      video.thumbnail = await pictureUrl(f, driveId, env);
+      video.poster = await pictureUrl(posterFile, driveId, env);
+      return video;
+    })
+  );
+  return { videos: videos.sort(byTitle), cover: await pictureUrl(cover || galleryPoster, driveId, env) };
 }
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true });
@@ -453,13 +494,13 @@ async function loadLibrary(env) {
   const driveId = media.parentReference.driveId;
   const children = await listChildren(driveId, media.id, env);
 
-  const loose = videosIn(children, driveId, folderName).videos;
+  const loose = (await videosIn(children, driveId, folderName, env)).videos;
   const folders = children.filter((item) => item.folder);
 
   const folderRows = await Promise.all(
     folders.map(async (folder) => {
       const files = await listChildren(driveId, folder.id, env);
-      const { videos, cover } = videosIn(files, driveId, folder.name);
+      const { videos, cover } = await videosIn(files, driveId, folder.name, env);
       return { name: folder.name, videos, cover };
     })
   );
