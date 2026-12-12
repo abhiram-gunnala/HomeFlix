@@ -42,7 +42,7 @@ export default {
           return json(await loadLibrary(env), cors);
         case "/api/stream":
           await requirePass(url.searchParams.get("t"), env);
-          return await stream(url, env);
+          return await stream(url, env, cors);
         default:
           return new Response("Not found", { status: 404, headers: cors });
       }
@@ -278,6 +278,7 @@ function toVideo(file, driveId) {
     id: file.id,
     driveId,
     title: file.name.replace(/\.[^.]+$/, ""),
+    ext: (file.name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase(),
     thumbnail: file.thumbnails?.[0]?.large?.url ?? null,
   };
 }
@@ -313,12 +314,14 @@ async function loadLibrary(env) {
 
 // Send the video player straight to OneDrive's temporary download link (valid ~1 hour).
 // The video itself never goes through this helper, so it stays fast and free.
-async function stream(url, env) {
+async function stream(url, env, cors) {
   const id = url.searchParams.get("id");
   const drive = url.searchParams.get("drive");
   if (!/^[\w!.~-]{1,200}$/.test(id || "") || !/^[\w!.~-]{1,200}$/.test(drive || "")) throw httpError(400, "Bad video id");
   const item = await graphGet(`/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,@microsoft.graph.downloadUrl`, env);
   const link = item?.["@microsoft.graph.downloadUrl"];
   if (!link) throw httpError(404, "Video not found");
+  // ?format=json gives the app the direct link (used for "Open in VLC").
+  if (url.searchParams.get("format") === "json") return json({ url: link }, cors);
   return new Response(null, { status: 302, headers: { Location: link, "Cache-Control": "no-store" } });
 }

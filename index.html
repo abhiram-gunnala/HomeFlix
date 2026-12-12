@@ -65,6 +65,12 @@
       <span id="player-title" class="player-title"></span>
     </div>
     <video id="player-video" controls playsinline preload="metadata"></video>
+    <!-- Shown when the browser can't play the file (for example .mkv on iPhone) -->
+    <div id="player-fallback" class="player-fallback" hidden>
+      <p id="player-fallback-text"></p>
+      <a id="player-vlc" class="btn btn-play" href="#">▶ Open in VLC</a>
+      <p class="player-fallback-note">VLC is free in the App Store and plays almost every format. It can also cast to your Chromecast.</p>
+    </div>
   </div>
 
   <!-- PIN screen: shown once per device. The PIN is checked by your helper, not in this code. -->
