@@ -48,6 +48,11 @@ export default {
         case "/api/thumb":
           await requirePass(url.searchParams.get("t"), env);
           return await thumb(url, env, cors);
+        case "/api/profiles":
+          await requirePass(request.headers.get("Authorization")?.replace("Bearer ", ""), env);
+          return await profilesRoute(request, env, cors);
+        case "/api/state":
+          return await stateRoute(request, url, env, cors);
         case "/api/stream":
           await requirePass(url.searchParams.get("t"), env);
           return await stream(url, env, cors);
@@ -576,4 +581,159 @@ async function stream(url, env, cors) {
   // ?format=json gives the app the direct link (used for "Open in VLC").
   if (url.searchParams.get("format") === "json") return json({ url: link }, cors);
   return new Response(null, { status: 302, headers: { Location: link, "Cache-Control": "no-store" } });
+}
+
+// ---------- Profiles ("Who's watching?") and progress that follows you across devices ----------
+// Profiles are for convenience, not security: anyone with the PIN can pick any profile.
+// Everything is checked and capped so a pass can't fill storage or use up the daily writes.
+
+const DEFAULT_PROFILES = [{ id: "p1", name: "Abhiram" }, { id: "p2", name: "Guest" }];
+const PROFILE_ID = /^p[1-6]$/;
+const STATE_KEY = /^[\w!.~=-]{1,120}$/; // real keys are driveId!itemId, about 40 characters
+const MAX_STATE_ITEMS = 1000;
+const MAX_LIST_ITEMS = 500;
+const MAX_STATE_BYTES = 64 * 1024;
+const YEAR_MS = 365 * 24 * 3600 * 1000;
+
+// Read a small body. Too big = 413 (checked from Content-Length first when it is given).
+async function readSmallBody(request, max) {
+  if (request.headers.has("Content-Length") && !(Number(request.headers.get("Content-Length")) <= max)) throw httpError(413, "Too big");
+  // No size given (possible over HTTP/2 and 3): read it, but stop as soon as it's too big.
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      reader.cancel().catch(() => {});
+      throw httpError(413, "Too big");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw httpError(400, "Bad JSON");
+  }
+}
+
+async function readProfiles(env) {
+  const saved = JSON.parse((await env.TOKENS.get("profiles")) || "null");
+  return Array.isArray(saved) && saved.length ? saved : DEFAULT_PROFILES;
+}
+
+function cleanName(name) {
+  return typeof name === "string" ? name.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 20) : "";
+}
+
+// GET: the list. POST { profiles: [{ id, name }] }: rename or add (at most 6).
+async function profilesRoute(request, env, cors) {
+  if (request.method === "GET") return json({ profiles: await readProfiles(env) }, cors);
+  if (request.method !== "POST") throw httpError(405, "Use GET or POST");
+  const { profiles } = parseJson(await readSmallBody(request, 4096)) || {};
+  if (!Array.isArray(profiles) || !profiles.length || profiles.length > 6) throw httpError(400, "1 to 6 profiles");
+  const ids = new Set();
+  const list = profiles.map((p) => {
+    const id = p?.id, name = cleanName(p?.name);
+    if (!PROFILE_ID.test(id || "") || !name || ids.has(id)) throw httpError(400, "Bad profile");
+    ids.add(id);
+    return { id, name };
+  });
+  if (JSON.stringify(list) !== JSON.stringify(await readProfiles(env))) await env.TOKENS.put("profiles", JSON.stringify(list));
+  return json({ profiles: list }, cors);
+}
+
+function emptyState() {
+  return { v: 1, items: {}, list: {} };
+}
+
+function validEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const at = Number(entry.at), s = Number(entry.s ?? 0), d = Number(entry.d ?? 0);
+  if (![at, s, d].every(Number.isFinite) || at <= 0 || s < 0 || d < 0 || s > 1e6 || d > 1e6) return null;
+  const clean = { s: Math.round(s), d: Math.round(d), at: Math.round(at) };
+  if (entry.done) clean.done = true;
+  if (entry.hidden) clean.hidden = true;
+  if ("on" in entry) clean.on = Boolean(entry.on);
+  return clean;
+}
+
+// Newest change wins, key by key. Returns true if anything changed.
+function mergeInto(target, changes, now) {
+  let changed = false;
+  for (const [key, raw] of Object.entries(changes || {})) {
+    const entry = validEntry(raw);
+    if (!STATE_KEY.test(key) || !entry) throw httpError(400, "Bad change");
+    entry.at = Math.min(entry.at, now); // a phone with a wrong clock can't win forever
+    const old = target[key];
+    // Only the time changed, within a minute: nothing new to save (protects the daily writes).
+    const sameAsOld = old && ["s", "d", "done", "hidden", "on"].every((f) => old[f] === entry[f]);
+    if (sameAsOld && entry.at - old.at < 60_000) continue;
+    if (!old || entry.at > old.at) {
+      target[key] = entry;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function prune(items, now, max = MAX_STATE_ITEMS) {
+  const keys = Object.keys(items).filter((key) => {
+    if (now - items[key].at > YEAR_MS) {
+      delete items[key];
+      return false;
+    }
+    return true;
+  });
+  if (keys.length > max) {
+    keys.sort((a, b) => items[a].at - items[b].at).slice(0, keys.length - max).forEach((key) => delete items[key]);
+  }
+}
+
+// GET /api/state?p=p1 (Bearer pass) or POST /api/state { p, changes: { items, list }, t? }.
+// sendBeacon can't send headers, so a POST may carry the pass as "t" in the body.
+async function stateRoute(request, url, env, cors) {
+  const header = request.headers.get("Authorization")?.replace("Bearer ", "");
+  if (request.method === "GET") {
+    await requirePass(header, env);
+    const p = url.searchParams.get("p") || "";
+    if (!(await readProfiles(env)).some((x) => x.id === p)) throw httpError(400, "Unknown profile");
+    return json(JSON.parse((await env.TOKENS.get(`state:${p}`)) || "null") || emptyState(), cors);
+  }
+  if (request.method !== "POST") throw httpError(405, "Use GET or POST");
+  const body = parseJson(await readSmallBody(request, 32 * 1024));
+  await requirePass(header || body?.t, env);
+  const p = body?.p || "";
+  if (!(await readProfiles(env)).some((x) => x.id === p)) throw httpError(400, "Unknown profile");
+  const items = body.changes?.items || {}, list = body.changes?.list || {};
+  if (Object.keys(items).length + Object.keys(list).length > 200) throw httpError(400, "Too many changes");
+
+  const now = Date.now();
+  const state = JSON.parse((await env.TOKENS.get(`state:${p}`)) || "null") || emptyState();
+  const changed = mergeInto(state.items, items, now) | mergeInto(state.list, list, now);
+  if (changed) {
+    prune(state.items, now);
+    prune(state.list, now, MAX_LIST_ITEMS);
+    if (JSON.stringify(state).length > MAX_STATE_BYTES) throw httpError(413, "Too much saved for this profile");
+    try {
+      await env.TOKENS.put(`state:${p}`, JSON.stringify(state));
+    } catch (error) {
+      console.error(error);
+      throw httpError(429, "Busy, try again soon"); // KV allows 1 write per second per key
+    }
+  }
+  return json(state, cors);
 }
