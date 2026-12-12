@@ -1121,3 +1121,4 @@ body.no-scroll { overflow: hidden; }
 .view-title, .search { margin-left: calc(50px + var(--safe-left)) !important; }
 .search { width: calc(100% - 50px - var(--safe-left)); }
 .logo-btn { position: relative; } .logo-btn::after { content: ""; position: absolute; inset: -5px; } /* 44px tap area */
+.topbar .logo { overflow: visible; } /* let the tap area reach outside the logo */
