@@ -16,8 +16,8 @@
   --divider: #ffffff1a;
   --tabbar-bg: rgba(18, 18, 24, 0.78);
   /* Liquid Glass: see-through frosted panels with a thin light edge */
-  --glass: rgba(36, 33, 48, 0.52);
-  --glass-strong: rgba(36, 33, 48, 0.66);
+  --glass: rgba(36, 33, 48, 0.72);
+  --glass-strong: rgba(36, 33, 48, 0.8);
   --glass-line: rgba(255, 255, 255, 0.14);
   --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --glass-blur: blur(26px) saturate(180%);
@@ -69,8 +69,8 @@
     --hover: #23202c0a;
     --divider: #23202c14;
     --tabbar-bg: rgba(250, 248, 253, 0.82);
-    --glass: rgba(255, 255, 255, 0.5);
-    --glass-strong: rgba(255, 255, 255, 0.64);
+    --glass: rgba(255, 255, 255, 0.72);
+    --glass-strong: rgba(255, 255, 255, 0.8);
     --glass-line: rgba(255, 255, 255, 0.75);
     --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.9);
     --story-ring: #e7e1f0;
