@@ -919,7 +919,8 @@ body.no-scroll { overflow: hidden; }
 }
 
 /* ---------- Tablets and computers: sidebar instead of bottom tabs ---------- */
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 501px) {
+  /* Phones on their side (wide but short) keep the slide-in menu. */
   /* The sidebar logo has the hidden attribute (so it never shows in the phone tab bar,
      even without styles); here we show it on purpose. */
   .nav .nav-mark[hidden] { display: block !important; }
