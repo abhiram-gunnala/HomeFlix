@@ -91,10 +91,10 @@ async function status(env) {
 // A good answer is "206 Partial Content" with a video content type.
 async function probeFirstVideo(folderId, env) {
   try {
-    const list = await graphGet(`/me/drive/items/${folderId}/children?$top=50&$select=id,name,file,video,@microsoft.graph.downloadUrl`, env);
+    const list = await graphGet(`/me/drive/items/${folderId}/children?$top=50`, env);
     const file = list?.value?.find(isVideo);
     if (!file) return [];
-    const link = file["@microsoft.graph.downloadUrl"];
+    const link = await downloadLink(`/drives/${file.parentReference.driveId}/items/${file.id}`, env);
     const response = await fetch(link, { headers: { Range: "bytes=0-1" } });
     await response.body?.cancel();
     const type = response.headers.get("Content-Type") || "none";
@@ -341,15 +341,28 @@ async function loadLibrary(env) {
 
 // ---------- Playing a video ----------
 
+// OneDrive's temporary download link for a file. Usually it's in the item itself;
+// if Microsoft leaves it out, ask the /content address, which redirects to it.
+async function downloadLink(itemPath, env) {
+  const item = await graphGet(itemPath, env);
+  if (!item) throw httpError(404, "Video not found");
+  if (item["@microsoft.graph.downloadUrl"]) return item["@microsoft.graph.downloadUrl"];
+  const response = await fetch(`${GRAPH}${itemPath}/content`, {
+    headers: { Authorization: `Bearer ${await getAccessToken(env)}` },
+    redirect: "manual",
+  });
+  const location = response.headers.get("Location");
+  if (!location) throw httpError(502, `OneDrive gave no download link (${response.status})`);
+  return location;
+}
+
 // Send the video player straight to OneDrive's temporary download link (valid ~1 hour).
 // The video itself never goes through this helper, so it stays fast and free.
 async function stream(url, env, cors) {
   const id = url.searchParams.get("id");
   const drive = url.searchParams.get("drive");
   if (!/^[\w!.~=-]{1,400}$/.test(id || "") || !/^[\w!.~=-]{1,400}$/.test(drive || "")) throw httpError(400, "Bad video id");
-  const item = await graphGet(`/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,@microsoft.graph.downloadUrl`, env);
-  const link = item?.["@microsoft.graph.downloadUrl"];
-  if (!link) throw httpError(404, "Video not found");
+  const link = await downloadLink(`/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}`, env);
   // ?format=json gives the app the direct link (used for "Open in VLC").
   if (url.searchParams.get("format") === "json") return json({ url: link }, cors);
   return new Response(null, { status: 302, headers: { Location: link, "Cache-Control": "no-store" } });
