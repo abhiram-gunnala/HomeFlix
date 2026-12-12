@@ -959,47 +959,16 @@ body.no-scroll { overflow: hidden; }
 
 /* ---------- Tablets and computers: sidebar instead of bottom tabs ---------- */
 @media (min-width: 768px) and (min-height: 501px) {
-  /* Phones on their side (wide but short) keep the slide-in menu. */
-  /* The sidebar logo has the hidden attribute (so it never shows in the phone tab bar,
-     even without styles); here we show it on purpose. */
-  .nav .nav-mark[hidden] { display: block !important; }
-  :root { --sidebar-w: 88px; --topbar-h: 0px; --tabbar-h: 0px; --pad: 24px; }
-  .topbar, .nav-backdrop { display: none; }
-  .nav {
-    transform: none;
-    visibility: visible;
-    transition: none;
-    box-shadow: none;
-    border: none;
-    border-radius: 0;
-    background: var(--glass);
-    z-index: 20;
-    inset: 0 auto 0 0;
-    width: var(--sidebar-w);
-    height: auto;
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 6px;
-    padding: calc(20px + var(--safe-top)) 10px 20px calc(10px + var(--safe-left));
-    border-top: none;
-    border-right: 1px solid var(--line);
-  }
-  .nav .nav-refresh { display: flex; margin-top: auto; }
-  .nav .nav-profile { display: flex; margin-top: auto; }
-  .nav .nav-profile:not([hidden]) + .nav-refresh { margin-top: 0; }
-  .nav-tab { flex: 0 0 auto; height: 56px; border-radius: 12px; flex-direction: column; justify-content: center; gap: 2px; padding: 0; }
-  .nav-label { font-size: 10.5px; font-weight: 500; }
-  .nav .nav-logo { display: none; }
-  .nav-tab:hover { background: var(--hover); color: var(--text); }
-  .main { margin-left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w) - min(980px, 100vw - var(--sidebar-w))) / 2); margin-right: 0; padding-top: 24px; }
+  /* iPad and computers: the same top bar and slide-in menu as iPhone, wider content */
+  :root { --pad: 24px; }
+  .main { max-width: 980px; margin: 0 auto; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 16px; }
   .grid-posters { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
   .grid-posters .tile-title { font-size: 0.95rem; }
   .tile-title { font-size: 0.95rem; }
   .story { width: 88px; }
   .story-ring { width: 84px; height: 84px; }
-  .toast { bottom: 24px; }
+}
 }
 
 /* iPad standing upright: 3 columns */
@@ -1009,14 +978,6 @@ body.no-scroll { overflow: hidden; }
 }
 
 /* Computers: sidebar with words, like a desktop app */
-@media (min-width: 1200px) {
-  :root { --sidebar-w: 240px; }
-  .nav { padding: 28px 14px; }
-  .nav .nav-logo { display: block; margin: 0 12px 28px; font-size: 1.6rem; }
-  .nav .nav-mark { width: 40px; height: 40px; margin: 0 12px 14px; border-radius: 11px; }
-  .nav-tab { flex-direction: row; justify-content: flex-start; gap: 16px; padding: 0 14px; }
-  .nav-label { font-size: 1rem; }
-  .nav-tab.active .nav-label { font-weight: 700; }
 }
 
 /* ---------- Touch screens: no hover effects ---------- */
@@ -1113,6 +1074,51 @@ body.no-scroll { overflow: hidden; }
 .ptr .svg-icon { width: 20px; height: 20px; }
 .ptr.ready { color: var(--accent); }
 .ptr.spinning .ptr-icon { animation: spin 0.8s linear infinite; }
-@media (min-width: 768px) and (min-height: 501px) { .ptr { top: calc(16px + var(--safe-top)); } }
 /* The Refresh button stays only where there's a mouse (computers) */
 @media (hover: none) { .nav .nav-refresh { display: none !important; } }
+
+/* Top: nothing but the logo with the menu lines under it (left) and your profile (right).
+   No bar behind them, so the videos show through. Same on iPhone, iPad and computer. */
+.topbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  min-height: 0;
+  padding: calc(8px + var(--safe-top)) calc(var(--pad) - 4px + var(--safe-right)) 0 calc(var(--pad) - 4px + var(--safe-left));
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: none;
+  pointer-events: none;
+}
+.topbar > * { pointer-events: auto; }
+.top-left { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.topbar .logo { position: static; transform: none; flex: none; }
+.topbar .logo-mark { width: 30px; height: 30px; border-radius: 8px; box-shadow: 0 2px 10px #0004; }
+.topbar .menu-btn, .topbar .profile-btn {
+  margin: 0;
+  width: 40px; height: 40px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shine), 0 2px 10px #0003;
+}
+.topbar .menu-btn .svg-icon { width: 20px; height: 20px; }
+.topbar .profile-btn { margin-left: auto; padding: 0; }
+.main { padding-top: calc(8px + var(--safe-top)); }
+.stories { padding-left: calc(56px + var(--safe-left)); }
+.ptr { top: calc(16px + var(--safe-top)); }
+.view-title, .search { margin-left: calc(56px + var(--safe-left)) !important; width: auto; }
+.search { display: block; width: calc(100% - 56px - var(--safe-left)); }
+.topbar .icon-btn.profile-btn { margin-left: auto; }
+.stories { padding-left: calc(64px + var(--safe-left)); }
+.logo-btn { display: block; padding: 0; border: none; background: none; cursor: pointer; border-radius: 10px; }
+.logo-btn:active { transform: scale(0.92); }
+.topbar .logo-mark { width: 34px; height: 34px; border-radius: 9px; }
+.stories { padding-left: calc(58px + var(--safe-left)); }
+.view-title, .search { margin-left: calc(50px + var(--safe-left)) !important; }
+.search { width: calc(100% - 50px - var(--safe-left)); }
+.logo-btn { position: relative; } .logo-btn::after { content: ""; position: absolute; inset: -5px; } /* 44px tap area */
+.topbar .logo { overflow: visible; } /* let the tap area reach outside the logo */

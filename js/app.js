@@ -557,6 +557,24 @@ for (const tab of document.querySelectorAll(".nav-tab")) tab.addEventListener("c
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && $("nav").classList.contains("open")) setMenu(false);
 });
+// Swipe in from the left edge of the screen to open the menu.
+{
+  let edgeX = null, edgeY = 0;
+  window.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    const free = $("player").hidden && $("pin").hidden && $("who").hidden;
+    edgeX = free && e.touches.length === 1 && t.clientX < 28 ? t.clientX : null;
+    edgeY = t.clientY;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (edgeX === null) return;
+    const t = e.touches[0];
+    if (t.clientX - edgeX > 50 && Math.abs(t.clientY - edgeY) < 40) {
+      edgeX = null;
+      setMenu(true);
+    }
+  }, { passive: true });
+}
 // Swipe left on the open menu to close it.
 {
   let startX = null;
