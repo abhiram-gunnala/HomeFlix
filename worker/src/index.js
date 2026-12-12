@@ -595,13 +595,31 @@ const MAX_LIST_ITEMS = 500;
 const MAX_STATE_BYTES = 64 * 1024;
 const YEAR_MS = 365 * 24 * 3600 * 1000;
 
-// Read a small body. Too big (or no size given) = 413, before reading it.
+// Read a small body. Too big = 413 (checked from Content-Length first when it is given).
 async function readSmallBody(request, max) {
-  const length = Number(request.headers.get("Content-Length"));
-  if (!request.headers.has("Content-Length") || !(length <= max)) throw httpError(413, "Too big");
-  const text = await request.text();
-  if (text.length > max) throw httpError(413, "Too big");
-  return text;
+  if (request.headers.has("Content-Length") && !(Number(request.headers.get("Content-Length")) <= max)) throw httpError(413, "Too big");
+  // No size given (possible over HTTP/2 and 3): read it, but stop as soon as it's too big.
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      reader.cancel().catch(() => {});
+      throw httpError(413, "Too big");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 function parseJson(text) {

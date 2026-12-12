@@ -1161,10 +1161,15 @@ function chooseProfile({ canClose = false } = {}) {
         editing = true;
         return draw();
       }
-      const profiles = [...list.querySelectorAll("input")]
-        .map((input) => ({ id: input.dataset.id, name: input.value.trim() }))
-        .filter((p) => p.name);
-      if (!profiles.length) return;
+      let profiles = [...list.querySelectorAll("input")]
+        .map((input) => ({ id: input.dataset.id, name: input.value.trim() }));
+      // A new empty box is just skipped; an existing name can't be emptied.
+      const known = new Set(Progress.profiles.map((p) => p.id));
+      if (profiles.some((p) => !p.name && known.has(p.id))) {
+        $("who-error").textContent = "Names can't be empty.";
+        return;
+      }
+      profiles = profiles.filter((p) => p.name);
       $("who-edit").disabled = true;
       try {
         Progress.profiles = (await Api.saveProfiles(profiles)).profiles;
@@ -1187,6 +1192,14 @@ function chooseProfile({ canClose = false } = {}) {
 
 // Make sure a profile is picked (asks only when there are two or more).
 async function ensureProfile() {
+  // Already picked on this device: open at once, and check the names in the background.
+  const cached = JSON.parse(localStorage.getItem("profiles") || "null") || [];
+  if (cached.some((p) => p.id === Progress.profile)) {
+    Progress.profiles = cached;
+    updateProfileButtons();
+    Progress.loadProfiles().then(updateProfileButtons, (error) => error.status === 401 && pinLost());
+    return;
+  }
   await Progress.loadProfiles();
   if (!Progress.profiles.some((p) => p.id === Progress.profile)) {
     const id = Progress.profiles.length >= 2 ? await chooseProfile() : Progress.profiles[0]?.id || "p1";
