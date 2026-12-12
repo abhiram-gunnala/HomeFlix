@@ -172,6 +172,22 @@ button { font: inherit; }
 .icon-btn.spinning, .nav-tab.spinning .nav-icon { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* The status bar text is white (the app draws under it). In light mode a soft dark strip
+   sits behind it so the time stays readable. */
+@media (prefers-color-scheme: light) {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 60;
+    height: var(--safe-top);
+    background: rgba(35, 32, 44, 0.55);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    pointer-events: none;
+  }
+}
+
 /* ---------- Phones: a menu that slides in from the left (like iPhone apps) ---------- */
 .topbar {
   position: sticky;
