@@ -612,6 +612,17 @@ body.no-scroll { overflow: hidden; }
 
 /* ---------- Phone on its side (landscape) ---------- */
 @media (max-height: 500px) and (orientation: landscape) {
+  /* Compact: no top bar (refresh moves into the tabs), small circles, thin tabs */
+  :root { --topbar-h: var(--safe-top); --tabbar-h: calc(44px + var(--safe-bottom)); }
+  .topbar { display: none; }
+  .nav .nav-refresh { display: flex; }
+  .nav-tab { height: 40px; flex-direction: row; gap: 8px; }
+  .nav-icon { font-size: 1.2rem; }
+  .story { width: 56px; }
+  .story-ring { width: 52px; height: 52px; padding: 2px; }
+  .story-pic { border-width: 2px; font-size: 1.1rem; }
+  .story-name { font-size: 0.68rem; }
+  .stories { padding-top: 8px; padding-bottom: 6px; }
   .grid { grid-template-columns: repeat(5, 1fr); }
   /* Player: the title bar floats over the video so the video gets the whole screen */
   .player-bar { position: absolute; z-index: 1; inset: 0 0 auto 0; }
