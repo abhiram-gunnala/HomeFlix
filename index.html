@@ -26,7 +26,7 @@
     default-src 'self';
     script-src 'self';
     style-src 'self' 'unsafe-inline';
-    connect-src 'self' https://homeflix.gunnalaabhiram1997.workers.dev;
+    connect-src 'self' https://homeflix.gunnalaabhiram1997.workers.dev wss://homeflix.gunnalaabhiram1997.workers.dev;
     img-src 'self' data: https://homeflix.gunnalaabhiram1997.workers.dev https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
     media-src 'self' blob: https://homeflix.gunnalaabhiram1997.workers.dev https://*.1drv.com https://*.livefilestore.com https://*.microsoftpersonalcontent.com https://*.storage.live.com https://*.onedrive.com https://*.sharepoint.com;
     worker-src 'self';
@@ -35,8 +35,8 @@
     form-action 'self';">
   <!-- The real title is set from js/config.js when the page loads -->
   <title>My Media</title>
-  <!-- ?v=37: change together with VERSION in sw.js, so every phone loads the same version of all files -->
-  <link rel="stylesheet" href="css/style.css?v=37">
+  <!-- ?v=38: change together with VERSION in sw.js, so every phone loads the same version of all files -->
+  <link rel="stylesheet" href="css/style.css?v=38">
 </head>
 <body>
 
@@ -55,6 +55,7 @@
     <button class="nav-tab active" data-view="home" aria-label="Home"><span class="nav-icon" data-icon="home"></span><span class="nav-label">Home</span></button>
     <button class="nav-tab" data-view="search" aria-label="Search"><span class="nav-icon" data-icon="search"></span><span class="nav-label">Search</span></button>
     <button class="nav-tab" data-view="folders" aria-label="Galleries"><span class="nav-icon" data-icon="folders"></span><span class="nav-label">Galleries</span></button>
+    <button class="nav-tab" id="nav-devices" type="button" aria-label="Devices"><span class="nav-icon" data-icon="devices"></span><span class="nav-label">Devices</span></button>
     <button class="nav-tab nav-profile" id="nav-profile" type="button" hidden><span class="nav-icon avatar-slot"></span><span class="nav-label">Profile</span></button>
     <button class="nav-tab nav-refresh" id="nav-refresh" aria-label="Look for new videos"><span class="nav-icon" data-icon="refresh"></span><span class="nav-label">Refresh</span></button>
   </nav>
@@ -166,13 +167,45 @@
     </div>
   </div>
 
+  <!-- Devices: your other open copies of the app (iPhone, iPad, PC). Control them or move a video. -->
+  <div id="devices" class="devices" hidden>
+    <div class="sheet devices-sheet" role="dialog" aria-labelledby="devices-title">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <p id="devices-title" class="sheet-title">Devices</p>
+        <button id="devices-close" class="sheet-x" type="button" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div id="remote" class="remote" hidden>
+        <div class="remote-top">
+          <div><b id="remote-name"></b><small id="remote-status"></small></div>
+          <button id="remote-close" class="sheet-x" type="button" aria-label="Back to devices" data-icon="back"></button>
+        </div>
+        <div class="remote-buttons">
+          <button id="remote-back" class="remote-btn" type="button" aria-label="Back 10 seconds" data-icon="rewind"></button>
+          <button id="remote-toggle" class="remote-btn remote-main" type="button" aria-label="Play or pause" data-icon="play"></button>
+          <button id="remote-forward" class="remote-btn" type="button" aria-label="Forward 10 seconds" data-icon="forward"></button>
+          <button id="remote-stop" class="remote-btn" type="button" aria-label="Stop" data-icon="stop"></button>
+        </div>
+        <button id="remote-here" class="btn btn-play remote-here" type="button"><span data-icon="devices"></span>Move playback here</button>
+      </div>
+      <form id="devices-rename" class="devices-rename" hidden>
+        <input id="devices-name" class="search" maxlength="24" aria-label="Name for this device" autocomplete="off">
+        <button class="btn btn-play" type="submit">Save</button>
+      </form>
+      <div id="devices-list" class="sheet-list"></div>
+      <p id="devices-empty" class="sheet-foot">Open the app on another device to see it here.</p>
+      <p id="devices-offline" class="sheet-foot" hidden>Connecting…</p>
+    </div>
+  </div>
+
   <!-- Small message that pops up at the bottom -->
   <div id="toast" class="toast" role="status"></div>
 
   <!-- Order matters: settings, then the helper connection, then the screen -->
-  <script src="js/config.js?v=37"></script>
-  <script src="js/api.js?v=37"></script>
-  <script src="js/state.js?v=37"></script>
-  <script src="js/app.js?v=37"></script>
+  <script src="js/config.js?v=38"></script>
+  <script src="js/api.js?v=38"></script>
+  <script src="js/state.js?v=38"></script>
+  <script src="js/app.js?v=38"></script>
+  <script src="js/connect.js?v=38"></script>
 </body>
 </html>

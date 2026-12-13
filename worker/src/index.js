@@ -20,6 +20,8 @@ const PASS_DAYS = 180;
 const MAX_WRONG_PINS = 8;      // per device address, per 15 minutes
 const MAX_WRONG_PINS_ALL = 12; // across everyone, per hour (keeps KV writes far below the free daily limit)
 
+export { Hub } from "./hub.js";
+
 export default {
   async fetch(request, baseEnv) {
     const url = new URL(request.url);
@@ -53,6 +55,8 @@ export default {
           return await profilesRoute(request, env, cors);
         case "/api/state":
           return await stateRoute(request, url, env, cors);
+        case "/api/connect":
+          return await connect(request, env);
         case "/api/stream":
           await requirePass(url.searchParams.get("t"), env);
           return await stream(url, env, cors);
@@ -762,4 +766,26 @@ async function stateRoute(request, url, env, cors) {
     }
   }
   return json(state, cors);
+}
+
+// ---------- Connect hub (live devices and remote control) ----------
+
+// Opens a WebSocket to the household's hub. The pass comes as a WebSocket subprotocol
+// ("pass.<pass>"), so it never appears in an address, and it's checked before connecting.
+async function connect(request, env) {
+  if (request.headers.get("Upgrade") !== "websocket") throw httpError(426, "WebSocket only");
+  const origin = request.headers.get("Origin");
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim());
+  if (!origin || !allowed.includes(origin)) throw httpError(403, "Not allowed");
+  if (!env.HUB) throw httpError(404, "Not found");
+  const protocols = (request.headers.get("Sec-WebSocket-Protocol") || "").split(",").map((p) => p.trim());
+  const pass = protocols.find((p) => p.startsWith("pass."))?.slice(5) || "";
+  await requirePass(pass, env);
+  const headers = new Headers({
+    Upgrade: "websocket",
+    "X-Pass-Exp": pass.split(".")[0],
+    "X-Client-IP": request.headers.get("CF-Connecting-IP") || "?",
+  });
+  const hub = env.HUB.get(env.HUB.idFromName("home"));
+  return hub.fetch("https://hub/connect", { headers });
 }

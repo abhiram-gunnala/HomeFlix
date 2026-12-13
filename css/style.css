@@ -1140,3 +1140,21 @@ body.no-scroll { overflow: hidden; }
 .on-tv small { color: #a3a0b3; max-width: 260px; }
 .player-bar #player-airplay { margin-left: auto; }
 .player-bar #player-airplay:not([hidden]) + #player-cast { margin-left: 4px; }
+
+/* Devices: a bottom sheet over the app (same look as Play on TV) */
+.devices { position: fixed; inset: 0; z-index: 60; background: #0006; }
+.devices .sheet { position: absolute; max-height: 80%; }
+.devices .sheet-foot { margin: 10px 4px 0; font-size: 12px; color: #a3a0b3; text-align: center; }
+.devices-rename { display: flex; gap: 8px; margin: 0 0 10px; }
+.devices-rename .search { flex: 1; margin: 0 !important; min-width: 0; }
+.remote { margin: 0 0 12px; padding: 14px; border-radius: 16px; background: #ffffff12; color: #f3f1f8; }
+.remote-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.remote-top b { display: block; font-size: 16px; }
+.remote-top small { display: block; margin-top: 2px; font-size: 12px; color: #a3a0b3; }
+.remote-buttons { display: flex; justify-content: center; align-items: center; gap: 18px; margin: 16px 0 14px; }
+.remote-btn { width: 48px; height: 48px; display: grid; place-items: center; border: none; border-radius: 50%; background: #ffffff1a; color: #f3f1f8; cursor: pointer; }
+.remote-btn svg { width: 20px; height: 20px; }
+.remote-main { width: 64px; height: 64px; background: #efeaff; color: #1d1840; }
+.remote-main svg { width: 26px; height: 26px; }
+.remote-btn:disabled, .remote-here:disabled { opacity: 0.35; cursor: default; }
+.remote-here { width: 100%; justify-content: center; }

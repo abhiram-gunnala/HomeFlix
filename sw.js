@@ -3,7 +3,7 @@
 // connection, and makes the app installable. It never saves your videos or OneDrive data.
 
 // Change this number whenever you change any app file, so phones pick up the new version.
-const VERSION = "v37"; // also update ?v= in index.html
+const VERSION = "v38"; // also update ?v= in index.html
 const CACHE = `app-${VERSION}`;
 // Pictures (posters, covers) are kept here across app versions, so they show instantly.
 const THUMBS = "thumbs-v1";
@@ -16,11 +16,12 @@ const APP_FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
-  "css/style.css?v=37",
-  "js/config.js?v=37",
-  "js/api.js?v=37",
-  "js/state.js?v=37",
-  "js/app.js?v=37",
+  "css/style.css?v=38",
+  "js/config.js?v=38",
+  "js/api.js?v=38",
+  "js/state.js?v=38",
+  "js/app.js?v=38",
+  "js/connect.js?v=38",
   "icons/logo.svg",
   "icons/favicon-32.png",
   "icons/icon-192.png",
@@ -100,7 +101,7 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
-      // A versioned file (?v=37) must match exactly, so old and new files never mix.
+      // A versioned file (?v=38) must match exactly, so old and new files never mix.
       const versioned = /^\?v=\w+$/.test(url.search);
       const saved = await caches.match(event.request, { ignoreSearch: !versioned });
       // Already found the connection slow a moment ago: don't wait again for each file.
