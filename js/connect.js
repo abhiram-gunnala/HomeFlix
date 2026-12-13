@@ -174,6 +174,7 @@ function drawDevices() {
   sheetItems(list, items);
   $("devices-empty").hidden = others.length > 0;
   $("devices-offline").hidden = Boolean(Connect.ws && Connect.ws.readyState === 1);
+  $("devices-offline").textContent = Connect.retry > 0 ? "Can't reach your other devices right now." : "Connecting…";
 }
 
 function renameDevice() {
