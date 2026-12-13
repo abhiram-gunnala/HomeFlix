@@ -121,6 +121,8 @@ export class Hub {
   // Tell every open app who is here and what they're playing.
   broadcast(leaving = null) {
     const now = Date.now();
+    // A pass that ran out means no more updates for that socket.
+    for (const ws of this.ctx.getWebSockets()) if (ws !== leaving && ws.readyState === 1 && now / 1000 > ws.deserializeAttachment().exp) ws.close(1008, "PIN needed");
     const open = this.ctx.getWebSockets().filter((ws) => ws !== leaving && ws.readyState === 1);
     const devices = open
       .map((ws) => ws.deserializeAttachment())
