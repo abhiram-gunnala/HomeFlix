@@ -16,6 +16,11 @@ const ICONS = {
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/>',
+  devices: '<rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h6"/><rect x="17" y="8" width="5" height="11" rx="1.2"/>',
+  forward: '<path d="M13 6l6 6-6 6M5 6l6 6-6 6"/>',
+  rewind: '<path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   more: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
@@ -683,6 +688,7 @@ function setHero({ tag = "", title, text = "", buttons = [] }) {
 
 const Player = {
   current: null,
+  forceAt: null, // set by js/connect.js when another device sends a video here
   saveTimer: null,
   resumeAt: 0,      // where this video should (re)start, in seconds
   ready: false,     // true once it's really playing at that spot (before that, nothing is saved)
@@ -728,8 +734,15 @@ const Player = {
     if (needsVlc(video)) {
       Api.directUrl(video)
         .then((link) => this.showFallback(video, link))
+        .finally(() => (this.forceAt = null))
         .catch((error) => this.showFallback(video, null, `Couldn't load this video: ${error.message}`));
       return;
+    }
+    // Sent here from another device (Devices): start at that device's spot, no question.
+    if (this.forceAt != null) {
+      const at = this.forceAt;
+      this.forceAt = null;
+      return this.start(video, at);
     }
 
     // Started before? Ask: resume or start over. (Tapping a button also counts as the
@@ -1041,8 +1054,34 @@ function sheetItems(container, items) {
   );
 }
 
-function castOptions(element, { link = null, busy = false, error = "", retry = null } = {}) {
+let lastCast = null;
+// Redraw the Play on TV sheet (for example when a device joins or leaves).
+function drawCastSheetIfOpen() {
+  if (!$("cast-sheet").hidden && lastCast) sheetItems($("cast-list"), castOptions(...lastCast));
+}
+// Your other open devices (see js/connect.js): send the video there, at the same spot.
+function deviceOptions(element) {
+  const video = Player.current;
+  if (typeof Connect === "undefined" || !video) return [];
+  return Connect.devices
+    .filter((d) => d.id !== Connect.me)
+    .map((device) => ({
+      icon: "devices",
+      label: `Play on ${device.name}`,
+      hint: "Your other device with the app open",
+      onClick: () => {
+        Connect.command(device.id, "open", { videoId: video.id, drive: video.driveId, position: element.currentTime || 0 });
+        element.pause();
+        $("cast-sheet").hidden = true;
+        showToast(`Sent to ${device.name}.`);
+      },
+    }));
+}
+function castOptions(element, options = {}) {
+  lastCast = [element, options];
+  const { link = null, busy = false, error = "", retry = null } = options;
   return [
+    ...deviceOptions(element),
     {
       id: "cast-vlc",
       icon: "cast",
@@ -1370,6 +1409,7 @@ async function start() {
     if (error.status === 401) return pinLost();
   }
 
+  if (typeof Connect !== "undefined") Connect.start(); // Devices (optional, see js/connect.js)
   const cached = cachedLibrary();
   if (cached?.rows) Progress.migrate(cached.rows);
   // Places saved on your other devices (in the background; redraw if anything changed).
